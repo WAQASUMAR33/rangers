@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Rangers School Parent",
+    "slug": "rangers-school-parent",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "pk.edu.rangersschool.parent",
+      "googleServicesFile": "./google-services.json",
+      "permissions": ["POST_NOTIFICATIONS"]
+    },
+    "extra": {
+      "apiBaseUrl": "http://10.0.2.2:3000"
+    }
+  }
+}
