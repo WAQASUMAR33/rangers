@@ -8,6 +8,67 @@ datasource db {
 }
 
 // ============================================================
+// 0. HEAD OFFICE & MULTI-CAMPUS ORGANIZATION
+// ============================================================
+
+model HeadOffice {
+  id             Int      @id @default(autoincrement())
+  name           String   @db.VarChar(180)
+  code           String   @unique @db.VarChar(30)
+  registrationNo String?  @db.VarChar(80)
+  directorName   String?  @db.VarChar(150)
+  email          String?  @db.VarChar(150)
+  phone          String?  @db.VarChar(40)
+  website        String?  @db.VarChar(200)
+  address        String?  @db.Text
+  city           String?  @db.VarChar(100)
+  province       String?  @db.VarChar(100)
+  logoUrl        String?  @db.VarChar(500)
+  status         String   @default("ACTIVE") @db.VarChar(20)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  campuses       Campus[]
+
+  @@map("head_offices")
+}
+
+model Campus {
+  id              Int       @id @default(autoincrement())
+  headOfficeId    Int
+  name            String    @db.VarChar(180)
+  code            String    @unique @db.VarChar(30)
+  campusType      String    @default("COMBINED") @db.VarChar(30) // SCHOOL, COLLEGE, COMBINED, HEAD_OFFICE
+  principalName   String?   @db.VarChar(150)
+  email           String?   @db.VarChar(150)
+  phone           String?   @db.VarChar(40)
+  address         String?   @db.Text
+  city            String?   @db.VarChar(100)
+  capacity        Int       @default(1000)
+  isHeadOffice    Boolean   @default(false)
+  establishedDate DateTime? @db.Date
+  status          String    @default("ACTIVE") @db.VarChar(20) // ACTIVE, INACTIVE
+  deletedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  headOffice      HeadOffice       @relation(fields: [headOfficeId], references: [id])
+  users           User[]
+  classes         Class[]
+  sectionHeads    SectionHead[]
+  teachers        Teacher[]
+  students        Student[]
+  exams           Exam[]
+  feeStructures   FeeStructure[]
+  feeVouchers     FeeVoucher[]
+  circulars       SchoolCircular[]
+
+  @@index([headOfficeId])
+  @@index([status])
+  @@map("campuses")
+}
+
+// ============================================================
 // 1. AUTHENTICATION, RBAC & AUDIT
 // ============================================================
 
@@ -60,6 +121,7 @@ model User {
   phone        String?   @db.VarChar(30)
   avatarUrl    String?   @db.VarChar(500)
   roleId       Int
+  campusId     Int?      // null = Head Office (all campuses); set = Campus-scoped user
   isActive     Boolean   @default(true)
   lastLoginAt  DateTime?
   deletedAt    DateTime?
@@ -67,6 +129,7 @@ model User {
   updatedAt    DateTime  @updatedAt
 
   role                 Role                  @relation(fields: [roleId], references: [id])
+  campus               Campus?               @relation(fields: [campusId], references: [id], onDelete: SetNull)
   sessions             UserSession[]
   passwordResetTokens  PasswordResetToken[]
   teacher              Teacher?
@@ -81,6 +144,7 @@ model User {
   uploadedFiles        FileAttachment[]      @relation("FileUploadedBy")
 
   @@index([roleId])
+  @@index([campusId])
   @@index([isActive])
   @@map("users")
 }
@@ -181,6 +245,31 @@ model AcademicYear {
   @@map("academic_years")
 }
 
+model SectionHead {
+  id          Int       @id @default(autoincrement())
+  code        String    @unique @db.VarChar(30) // e.g. SH-JUNIOR, SH-SENIOR, SH-COLLEGE
+  title       String    @db.VarChar(120) // e.g. Junior Wing Head, Senior Section Head
+  fullName    String    @db.VarChar(150)
+  email       String?   @db.VarChar(150)
+  phone       String?   @db.VarChar(40)
+  description String?   @db.VarChar(255)
+  teacherId   Int?
+  campusId    Int?
+  status      String    @default("ACTIVE") @db.VarChar(20)
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  teacher     Teacher?  @relation(fields: [teacherId], references: [id], onDelete: SetNull)
+  campus      Campus?   @relation(fields: [campusId], references: [id], onDelete: SetNull)
+  classes     Class[]
+
+  @@index([campusId])
+  @@index([teacherId])
+  @@index([status])
+  @@map("section_heads")
+}
+
 model Class {
   id             Int          @id @default(autoincrement())
   name           String       @db.VarChar(80) // Playgroup, Nursery, Grade 1...
@@ -188,12 +277,18 @@ model Class {
   description    String?      @db.VarChar(255)
   maxCapacity    Int          @default(120)
   displayOrder   Int          @default(0)
-  academicYearId Int
-  status         String       @default("ACTIVE") @db.VarChar(20)
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  academicYearId  Int
+  campusId        Int?
+  sectionHeadId   Int?
+  classInchargeId Int?
+  status          String       @default("ACTIVE") @db.VarChar(20)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
 
   academicYear        AcademicYear        @relation(fields: [academicYearId], references: [id])
+  campus              Campus?             @relation(fields: [campusId], references: [id], onDelete: SetNull)
+  sectionHead         SectionHead?        @relation(fields: [sectionHeadId], references: [id], onDelete: SetNull)
+  classIncharge       Teacher?            @relation("ClassIncharge", fields: [classInchargeId], references: [id], onDelete: SetNull)
   sections            Section[]
   subjects            Subject[]
   students            Student[]
@@ -206,8 +301,12 @@ model Class {
   feeStructures       FeeStructure[]
   circularTargets     CircularTarget[]
 
-  @@unique([code, academicYearId])
+  @@unique([code, academicYearId, campusId])
+  @@unique([classInchargeId, academicYearId])
   @@index([academicYearId])
+  @@index([campusId])
+  @@index([sectionHeadId])
+  @@index([classInchargeId])
   @@map("classes")
 }
 
@@ -266,6 +365,7 @@ model Teacher {
   id            Int       @id @default(autoincrement())
   teacherCode   String    @unique @db.VarChar(30)
   userId        Int       @unique
+  campusId      Int?
   fullName      String    @db.VarChar(150)
   email         String    @unique @db.VarChar(150)
   mobile        String    @db.VarChar(30)
@@ -280,6 +380,9 @@ model Teacher {
   updatedAt     DateTime  @updatedAt
 
   user               User                @relation(fields: [userId], references: [id])
+  campus             Campus?             @relation(fields: [campusId], references: [id], onDelete: SetNull)
+  sectionHeads       SectionHead[]
+  inchargeOfClasses  Class[]             @relation("ClassIncharge")
   classTeacherOf     Section[]           @relation("SectionClassTeacher")
   assignments        TeacherAssignment[]
   markedAttendances  Attendance[]        @relation("AttendanceMarkedBy")
@@ -288,6 +391,7 @@ model Teacher {
   createdExams       Exam[]              @relation("ExamCreatedBy")
 
   @@index([status])
+  @@index([campusId])
   @@map("teachers")
 }
 
@@ -396,6 +500,7 @@ model Student {
   // Academic Info (Current active placement)
   admissionDate         DateTime  @default(now())
   academicYearId        Int
+  campusId              Int?
   classId               Int
   sectionId             Int
   categoryId            Int
@@ -420,6 +525,7 @@ model Student {
   updatedAt             DateTime  @updatedAt
 
   academicYear          AcademicYear           @relation(fields: [academicYearId], references: [id])
+  campus                Campus?                @relation(fields: [campusId], references: [id], onDelete: SetNull)
   class                 Class                  @relation(fields: [classId], references: [id])
   section               Section                @relation(fields: [sectionId], references: [id])
   category              StudentCategory        @relation(fields: [categoryId], references: [id])
@@ -436,6 +542,7 @@ model Student {
 
   @@index([classId, sectionId])
   @@index([academicYearId])
+  @@index([campusId])
   @@index([categoryId])
   @@index([admissionStatus])
   @@index([fullName])
@@ -653,6 +760,7 @@ model Exam {
   name           String    @db.VarChar(150) // Mid-Term Examination 2026
   examType       String    @db.VarChar(50)  // MONTHLY, MID_TERM, FINAL, QUIZ, OTHER
   academicYearId Int
+  campusId       Int?
   classId        Int
   sectionId      Int?
   startDate      DateTime  @db.Date
@@ -664,6 +772,7 @@ model Exam {
   updatedAt      DateTime  @updatedAt
 
   academicYear   AcademicYear  @relation(fields: [academicYearId], references: [id])
+  campus         Campus?       @relation(fields: [campusId], references: [id], onDelete: SetNull)
   class          Class         @relation(fields: [classId], references: [id])
   section        Section?      @relation(fields: [sectionId], references: [id], onDelete: SetNull)
   createdBy      Teacher?      @relation("ExamCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
@@ -671,6 +780,7 @@ model Exam {
   results        ExamResult[]
 
   @@index([academicYearId, classId])
+  @@index([campusId])
   @@index([status])
   @@map("exams")
 }
@@ -745,6 +855,7 @@ model FeeStructure {
   id             Int      @id @default(autoincrement())
   name           String   @db.VarChar(150)
   academicYearId Int
+  campusId       Int?
   classId        Int
   sectionId      Int?
   categoryId     Int?     // null means applies to all categories unless overridden
@@ -754,6 +865,7 @@ model FeeStructure {
   updatedAt      DateTime @updatedAt
 
   academicYear   AcademicYear           @relation(fields: [academicYearId], references: [id])
+  campus         Campus?                @relation(fields: [campusId], references: [id], onDelete: SetNull)
   class          Class                  @relation(fields: [classId], references: [id])
   section        Section?               @relation(fields: [sectionId], references: [id], onDelete: SetNull)
   category       StudentCategory?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
@@ -761,6 +873,7 @@ model FeeStructure {
   assignments    StudentFeeAssignment[]
 
   @@index([academicYearId, classId, categoryId])
+  @@index([campusId])
   @@map("fee_structures")
 }
 
@@ -839,6 +952,7 @@ model FeeVoucher {
   voucherNumber    String    @unique @db.VarChar(40) // e.g. RSV-202612-0001
   studentId        Int
   academicYearId   Int
+  campusId         Int?
   billingMonth     String    @db.VarChar(7)  // YYYY-MM e.g. 2026-12
   issueDate        DateTime  @db.Date
   dueDate          DateTime  @db.Date
@@ -861,6 +975,7 @@ model FeeVoucher {
 
   student          Student              @relation(fields: [studentId], references: [id])
   academicYear     AcademicYear         @relation(fields: [academicYearId], references: [id])
+  campus           Campus?              @relation(fields: [campusId], references: [id], onDelete: SetNull)
   lateFeePolicy    LateFeePolicy?       @relation(fields: [lateFeePolicyId], references: [id], onDelete: SetNull)
   createdBy        User?                @relation("VoucherCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   items            FeeVoucherItem[]
@@ -869,6 +984,7 @@ model FeeVoucher {
 
   @@unique([studentId, billingMonth, academicYearId])
   @@index([billingMonth, status])
+  @@index([campusId])
   @@index([dueDate])
   @@map("fee_vouchers")
 }
@@ -1045,6 +1161,7 @@ model SchoolCircular {
   category    String    @default("GENERAL") @db.VarChar(40) // GENERAL, HOLIDAY, EXAM, EVENT, IMPORTANT
   content     String    @db.Text
   targetScope String    @default("ALL") @db.VarChar(20) // ALL, CLASSES
+  campusId    Int?      // null = Head Office broadcast to all campuses
   attachment  String?   @db.VarChar(500)
   isPublished Boolean   @default(true)
   publishedAt DateTime  @default(now())
@@ -1052,10 +1169,12 @@ model SchoolCircular {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
+  campus      Campus?          @relation(fields: [campusId], references: [id], onDelete: SetNull)
   createdBy   User?            @relation("CircularCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   targets     CircularTarget[]
 
   @@index([publishedAt])
+  @@index([campusId])
   @@map("school_circulars")
 }
 

@@ -1,12 +1,14 @@
 import prisma from '@/lib/prisma';
 import { requireAuth, ADMIN_ROLES } from '@/lib/permissions';
+import { resolveCampusScope } from '@/lib/campus';
 import { ok, serverError, parsePagination } from '@/lib/helpers';
 
 export async function GET(request) {
   try {
-    const { error } = await requireAuth(request, { roles: ADMIN_ROLES });
+    const { user, error } = await requireAuth(request, { roles: ADMIN_ROLES });
     if (error) return error;
 
+    const scope = await resolveCampusScope(request, user);
     const { searchParams } = new URL(request.url);
     const { page, limit, skip } = parsePagination(searchParams, 30, 200);
     const billingMonth = searchParams.get('billingMonth');
@@ -15,6 +17,7 @@ export async function GET(request) {
     const search = searchParams.get('search') || '';
 
     const where = {
+      ...scope.whereCampus,
       ...(billingMonth ? { billingMonth } : {}),
       ...(status ? { status } : {}),
       ...(classId ? { student: { classId: Number(classId) } } : {}),

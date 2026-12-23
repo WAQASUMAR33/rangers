@@ -32,15 +32,20 @@ import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined';
 import AddIcon from '@mui/icons-material/Add';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import CorporateFareOutlinedIcon from '@mui/icons-material/CorporateFareOutlined';
+import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined';
+import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import dayjs from 'dayjs';
 import PageHeader from '@/components/common/PageHeader';
 import StatisticsCard from '@/components/dashboard/StatisticsCard';
 import StatusChip from '@/components/common/StatusChip';
 import { LoadingState, ErrorState } from '@/components/common/StateViews';
+import { useCampus } from '@/hooks/useCampus';
 
 const fmtPkr = (v) => `PKR ${Number(v || 0).toLocaleString('en-PK')}`;
 
 export default function AdminDashboardPage() {
+  const { switchCampus } = useCampus();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -70,15 +75,25 @@ export default function AdminDashboardPage() {
   const kpis = data?.kpis || {};
   const feeTrend = data?.charts?.monthlyFeeTrend || [];
   const attToday = data?.charts?.attendanceToday || [];
+  const campusScope = data?.campusScope || {};
+  const campusBreakdown = data?.campusBreakdown || [];
+  const activeCampus = campusScope.activeCampus;
 
   return (
     <Box>
       <PageHeader
         title="Administrative Dashboard"
-        subtitle={`Academic Session ${data?.activeAcademicYear?.name || 'N/A'} · Real-time school operations, attendance & financial analytics`}
+        subtitle={`Academic Session ${data?.activeAcademicYear?.name || 'N/A'} · ${
+          activeCampus ? `${activeCampus.name} (${activeCampus.code})` : 'Head Office — Consolidated Multi-Campus Analytics'
+        }`}
         breadcrumbs={[{ label: 'Admin' }, { label: 'Dashboard' }]}
         action={
           <Stack direction="row" spacing={1.25}>
+            {campusScope.isHeadOffice && (
+              <Button component={Link} href="/admin/head-office" variant="outlined" startIcon={<CorporateFareOutlinedIcon />}>
+                Head Office
+              </Button>
+            )}
             <Button component={Link} href="/admin/students/new" variant="outlined" startIcon={<AddIcon />}>
               New Admission
             </Button>
@@ -101,20 +116,109 @@ export default function AdminDashboardPage() {
       >
         <CardContent sx={{ p: { xs: 2.5, sm: 3 } }}>
           <Box>
-            <Chip
-              label={`Active Session · ${data?.activeAcademicYear?.name || 'Current'}`}
-              size="small"
-              sx={{ bgcolor: 'rgba(255,255,255,0.14)', color: '#fff', fontWeight: 600, mb: 1.25 }}
-            />
+            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 1.25 }}>
+              <Chip
+                label={`Active Session · ${data?.activeAcademicYear?.name || 'Current'}`}
+                size="small"
+                sx={{ bgcolor: 'rgba(255,255,255,0.14)', color: '#fff', fontWeight: 600 }}
+              />
+              <Chip
+                icon={
+                  activeCampus ? (
+                    <ApartmentOutlinedIcon sx={{ color: '#fff !important', fontSize: 15 }} />
+                  ) : (
+                    <CorporateFareOutlinedIcon sx={{ color: '#fff !important', fontSize: 15 }} />
+                  )
+                }
+                label={activeCampus ? `Campus · ${activeCampus.code} — ${activeCampus.name}` : 'Head Office · All Campuses'}
+                size="small"
+                sx={{ bgcolor: 'rgba(15, 118, 110, 0.45)', color: '#fff', fontWeight: 700 }}
+              />
+            </Stack>
             <Typography variant="h5" sx={{ color: '#fff', fontWeight: 800, mb: 0.5 }}>
-              Rangers School Executive Overview
+              {activeCampus ? `${activeCampus.name} Overview` : 'Rangers School Executive Overview'}
             </Typography>
             <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.78)' }}>
-              Monitoring {kpis.activeStudents} active students across {kpis.totalClasses} classes and {kpis.totalTeachers} faculty members.
+              Monitoring {kpis.activeStudents} active students across {kpis.totalClasses} classes and {kpis.totalTeachers} faculty members
+              {campusBreakdown.length > 0 ? ` across ${campusBreakdown.length} campuses.` : '.'}
             </Typography>
           </Box>
         </CardContent>
       </Card>
+
+      {/* Head Office Multi-Campus Breakdown (Visible in All-Campuses mode) */}
+      {campusBreakdown.length > 0 && (
+        <Card sx={{ mb: 3, borderRadius: 0 }}>
+          <CardContent sx={{ p: 0 }}>
+            <Box sx={{ px: 2.5, py: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid', borderColor: 'divider' }}>
+              <Box>
+                <Typography variant="h6">Multi-Campus Operations Breakdown</Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Live student strength, faculty count, and fee collection per campus
+                </Typography>
+              </Box>
+              <Button component={Link} href="/admin/campuses" size="small" endIcon={<ArrowForwardIcon />}>
+                Manage Campuses
+              </Button>
+            </Box>
+            <Box sx={{ overflowX: 'auto' }}>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Campus</TableCell>
+                    <TableCell>Type</TableCell>
+                    <TableCell align="right">Students</TableCell>
+                    <TableCell align="right">Faculty</TableCell>
+                    <TableCell align="right">Classes</TableCell>
+                    <TableCell align="right">Monthly Billed</TableCell>
+                    <TableCell align="right">Collected</TableCell>
+                    <TableCell align="right">Outstanding</TableCell>
+                    <TableCell align="right">Inspect</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {campusBreakdown.map((c) => (
+                    <TableRow key={c.id} hover>
+                      <TableCell>
+                        <Typography variant="body2" fontWeight={700}>
+                          {c.name}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {c.code}
+                        </Typography>
+                      </TableCell>
+                      <TableCell>
+                        <Chip label={c.campusType} size="small" variant="outlined" sx={{ borderRadius: 0, fontWeight: 600 }} />
+                      </TableCell>
+                      <TableCell align="right">{c.activeStudents}</TableCell>
+                      <TableCell align="right">{c.totalTeachers}</TableCell>
+                      <TableCell align="right">{c.totalClasses}</TableCell>
+                      <TableCell align="right">{fmtPkr(c.monthlyBilling)}</TableCell>
+                      <TableCell align="right" sx={{ color: 'success.dark', fontWeight: 700 }}>
+                        {fmtPkr(c.monthlyCollection)}
+                      </TableCell>
+                      <TableCell align="right" sx={{ color: c.outstandingFees > 0 ? 'warning.dark' : 'text.secondary' }}>
+                        {fmtPkr(c.outstandingFees)}
+                      </TableCell>
+                      <TableCell align="right">
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          endIcon={<OpenInNewIcon sx={{ fontSize: '0.8rem !important' }} />}
+                          onClick={() => switchCampus(String(c.id))}
+                          sx={{ borderRadius: 0 }}
+                        >
+                          Switch
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </Box>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Row 1: Academic & Attendance KPIs */}
       <Grid container spacing={2.25} sx={{ mb: 2.25 }}>

@@ -18,6 +18,8 @@ import {
   Chip,
   Tooltip,
   Stack,
+  Select,
+  FormControl,
   useMediaQuery,
   useTheme,
 } from '@mui/material';
@@ -27,13 +29,17 @@ import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
 import LogoutIcon from '@mui/icons-material/Logout';
 import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
+import CorporateFareOutlinedIcon from '@mui/icons-material/CorporateFareOutlined';
+import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined';
 import dayjs from 'dayjs';
 import { useAuth } from '@/hooks/useAuth';
+import { useCampus } from '@/hooks/useCampus';
 import NotificationPanel from './NotificationPanel';
 import Sidebar, { DRAWER_WIDTH_EXPANDED, DRAWER_WIDTH_COLLAPSED } from './Sidebar';
 
 export default function DashboardLayout({ portal = 'ADMIN', children }) {
   const { user, loading, logout } = useAuth();
+  const { campuses, activeCampusId, activeCampus, isHeadOffice, switchCampus } = useCampus();
   const router = useRouter();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
@@ -69,7 +75,7 @@ export default function DashboardLayout({ portal = 'ADMIN', children }) {
     if (!loading && !user) {
       router.replace('/login');
     } else if (!loading && user) {
-      const isAdminRole = user.role === 'SUPER_ADMIN' || user.role === 'SCHOOL_ADMIN';
+      const isAdminRole = ['SUPER_ADMIN', 'HEAD_OFFICE_ADMIN', 'CAMPUS_ADMIN', 'SCHOOL_ADMIN'].includes(user.role);
       if (portal === 'ADMIN' && !isAdminRole) {
         router.replace(user.role === 'TEACHER' ? '/teacher/dashboard' : '/parent/dashboard');
       } else if (portal === 'TEACHER' && user.role !== 'TEACHER' && !isAdminRole) {
@@ -155,6 +161,89 @@ export default function DashboardLayout({ portal = 'ADMIN', children }) {
           </Stack>
 
           <Stack direction="row" alignItems="center" spacing={1.25}>
+            {/* Multi-Campus Context Switcher (Head Office) or Locked Campus Badge */}
+            {portal === 'ADMIN' && isHeadOffice && campuses.length > 0 && (
+              <FormControl size="small" sx={{ minWidth: { xs: 150, sm: 220 } }}>
+                <Select
+                  value={activeCampusId}
+                  onChange={(e) => switchCampus(e.target.value)}
+                  displayEmpty
+                  renderValue={(val) => {
+                    if (val === 'ALL') {
+                      return (
+                        <Stack direction="row" alignItems="center" spacing={0.75}>
+                          <CorporateFareOutlinedIcon sx={{ fontSize: 16, color: 'primary.main' }} />
+                          <Typography variant="body2" fontWeight={700} noWrap sx={{ fontSize: '0.8rem' }}>
+                            Head Office · All Campuses
+                          </Typography>
+                        </Stack>
+                      );
+                    }
+                    const found = campuses.find((c) => String(c.id) === String(val));
+                    return (
+                      <Stack direction="row" alignItems="center" spacing={0.75}>
+                        <ApartmentOutlinedIcon sx={{ fontSize: 16, color: 'secondary.main' }} />
+                        <Typography variant="body2" fontWeight={700} noWrap sx={{ fontSize: '0.8rem' }}>
+                          {found ? `${found.code} · ${found.name}` : 'Selected Campus'}
+                        </Typography>
+                      </Stack>
+                    );
+                  }}
+                  sx={{
+                    height: 36,
+                    borderRadius: 0,
+                    bgcolor: '#F8FAFC',
+                    '& .MuiOutlinedInput-notchedOutline': { borderColor: 'divider' },
+                  }}
+                >
+                  <MenuItem value="ALL" sx={{ py: 1 }}>
+                    <ListItemIcon sx={{ minWidth: 30, color: 'primary.main' }}>
+                      <CorporateFareOutlinedIcon fontSize="small" />
+                    </ListItemIcon>
+                    <Box>
+                      <Typography variant="body2" fontWeight={700}>
+                        Head Office — All Campuses
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Consolidated multi-campus view
+                      </Typography>
+                    </Box>
+                  </MenuItem>
+                  <Divider />
+                  {campuses.map((c) => (
+                    <MenuItem key={c.id} value={String(c.id)} sx={{ py: 0.9 }}>
+                      <ListItemIcon sx={{ minWidth: 30, color: 'secondary.main' }}>
+                        <ApartmentOutlinedIcon fontSize="small" />
+                      </ListItemIcon>
+                      <Box>
+                        <Typography variant="body2" fontWeight={600}>
+                          {c.name}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {c.code} · {c.campusType}
+                        </Typography>
+                      </Box>
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            )}
+
+            {!isHeadOffice && (activeCampus || user.campus) && (
+              <Chip
+                icon={<ApartmentOutlinedIcon sx={{ fontSize: 15 }} />}
+                label={`${(activeCampus || user.campus).code} · ${(activeCampus || user.campus).name}`}
+                size="small"
+                sx={{
+                  display: { xs: 'none', sm: 'inline-flex' },
+                  bgcolor: 'rgba(15, 118, 110, 0.1)',
+                  color: 'secondary.dark',
+                  fontWeight: 700,
+                  borderRadius: 0,
+                }}
+              />
+            )}
+
             <Tooltip title="Notifications">
               <IconButton
                 onClick={(e) => setNotifAnchor(e.currentTarget)}
@@ -263,7 +352,7 @@ export default function DashboardLayout({ portal = 'ADMIN', children }) {
           transition: 'width 0.22s cubic-bezier(0.4, 0, 0.2, 1)',
         }}
       >
-        <Box sx={{ maxWidth: 1520, mx: 'auto' }}>{children}</Box>
+        <Box key={activeCampusId} sx={{ maxWidth: 1520, mx: 'auto' }}>{children}</Box>
       </Box>
     </Box>
   );

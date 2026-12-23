@@ -14,6 +14,7 @@ import { FormDialog, ConfirmationDialog } from '@/components/dialogs/FormDialog'
 export default function UsersPage() {
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
+  const [campuses, setCampuses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
@@ -21,7 +22,7 @@ export default function UsersPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState({ open: false, message: '', severity: 'success' });
-  const [form, setForm] = useState({ fullName: '', email: '', phone: '', roleId: '', password: '', isActive: true });
+  const [form, setForm] = useState({ fullName: '', email: '', phone: '', roleId: '', campusId: '', password: '', isActive: true });
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -30,6 +31,7 @@ export default function UsersPage() {
     if (res.ok) {
       setUsers(json.data?.users || []);
       setRoles(json.data?.roles || []);
+      setCampuses(json.data?.campuses || []);
     }
     setLoading(false);
   }, [search]);
@@ -40,7 +42,7 @@ export default function UsersPage() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({ fullName: '', email: '', phone: '', roleId: '', password: '', isActive: true });
+    setForm({ fullName: '', email: '', phone: '', roleId: '', campusId: '', password: '', isActive: true });
     setOpen(true);
   };
 
@@ -51,6 +53,7 @@ export default function UsersPage() {
       email: row.email,
       phone: row.phone || '',
       roleId: row.role?.id || '',
+      campusId: row.campusId || '',
       password: '',
       isActive: Boolean(row.isActive),
     });
@@ -67,10 +70,11 @@ export default function UsersPage() {
             fullName: form.fullName,
             phone: form.phone,
             roleId: form.roleId,
+            campusId: form.campusId || null,
             isActive: form.isActive,
             ...(form.password ? { newPassword: form.password } : {}),
           }
-        : form;
+        : { ...form, campusId: form.campusId || null };
       const res = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
@@ -112,8 +116,19 @@ export default function UsersPage() {
     {
       field: 'role',
       headerName: 'Role',
-      width: 150,
+      width: 185,
       renderCell: (params) => <Chip label={params.row.role?.displayName || ''} size="small" color="primary" variant="outlined" />,
+    },
+    {
+      field: 'campus',
+      headerName: 'Campus Scope',
+      width: 170,
+      renderCell: (params) =>
+        params.row.campus ? (
+          <Chip label={`${params.row.campus.code} · ${params.row.campus.name}`} size="small" color="secondary" variant="outlined" />
+        ) : (
+          <Chip label="Head Office (All)" size="small" variant="filled" color="default" />
+        ),
     },
     { field: 'isActive', headerName: 'Status', width: 105, renderCell: (params) => <StatusChip status={params.value ? 'ACTIVE' : 'INACTIVE'} /> },
     { field: 'lastLoginAt', headerName: 'Last Login', width: 150, valueFormatter: (val) => (val ? dayjs(val).format('DD MMM YYYY HH:mm') : 'Never') },
@@ -170,6 +185,21 @@ export default function UsersPage() {
           <TextField label="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} fullWidth />
           <TextField select label="Role" value={form.roleId} onChange={(e) => setForm({ ...form, roleId: e.target.value })} required fullWidth>
             {roles.map((r) => <MenuItem key={r.id} value={r.id}>{r.displayName}</MenuItem>)}
+          </TextField>
+          <TextField
+            select
+            label="Assigned Campus"
+            value={form.campusId}
+            onChange={(e) => setForm({ ...form, campusId: e.target.value })}
+            fullWidth
+            helperText="Leave as Head Office (All Campuses) for Head Office roles"
+          >
+            <MenuItem value="">Head Office (All Campuses)</MenuItem>
+            {campuses.map((c) => (
+              <MenuItem key={c.id} value={c.id}>
+                {c.code} — {c.name}
+              </MenuItem>
+            ))}
           </TextField>
           <TextField
             label={editing ? 'Reset Password (Leave blank to keep current)' : 'Password'}

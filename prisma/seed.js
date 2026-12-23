@@ -18,9 +18,83 @@ async function main() {
     );
   }
 
+  // 0. Head Office & Multi-Campus Organization
+  const headOffice = await prisma.headOffice.upsert({
+    where: { code: 'RPS-HO' },
+    update: { directorName: 'Tariq Mehmood' },
+    create: {
+      name: 'Rangers Public School & College — Head Office',
+      code: 'RPS-HO',
+      registrationNo: 'RPS-MBD-HO-001',
+      directorName: 'Tariq Mehmood',
+      email: 'headoffice@rangersschool.edu.pk',
+      phone: '+92-546-501100',
+      website: 'https://rangersschool.edu.pk',
+      address: 'Head Office Complex, Rangers Cantt Road, Mandi Bahauddin',
+      city: 'Mandi Bahauddin',
+      province: 'Punjab',
+      status: 'ACTIVE',
+    },
+  });
+
+  const campusDefs = [
+    {
+      code: 'MBD-MAIN',
+      name: 'Main Campus — Mandi Bahauddin',
+      campusType: 'COMBINED',
+      principalName: 'Muhammad Aslam',
+      email: 'main.campus@rangersschool.edu.pk',
+      phone: '+92-546-501101',
+      address: 'Rangers Cantt Road, Mandi Bahauddin',
+      city: 'Mandi Bahauddin',
+      capacity: 1500,
+      isHeadOffice: true,
+      establishedDate: new Date('2008-04-01'),
+    },
+    {
+      code: 'MBD-GIRLS',
+      name: 'Girls Wing Campus — Mandi Bahauddin',
+      campusType: 'COMBINED',
+      principalName: 'Mrs. Riffat Parveen',
+      email: 'girls.campus@rangersschool.edu.pk',
+      phone: '+92-546-501102',
+      address: 'College Road, Mandi Bahauddin',
+      city: 'Mandi Bahauddin',
+      capacity: 900,
+      isHeadOffice: false,
+      establishedDate: new Date('2014-08-15'),
+    },
+    {
+      code: 'MBD-PHALIA',
+      name: 'Phalia Road Campus',
+      campusType: 'SCHOOL',
+      principalName: 'Prof. Zahid Hussain',
+      email: 'phalia.campus@rangersschool.edu.pk',
+      phone: '+92-546-501103',
+      address: 'Phalia Road, Mandi Bahauddin',
+      city: 'Mandi Bahauddin',
+      capacity: 700,
+      isHeadOffice: false,
+      establishedDate: new Date('2019-03-01'),
+    },
+  ];
+
+  const campuses = {};
+  for (const cd of campusDefs) {
+    campuses[cd.code] = await prisma.campus.upsert({
+      where: { code: cd.code },
+      update: { name: cd.name, principalName: cd.principalName, headOfficeId: headOffice.id },
+      create: { ...cd, headOfficeId: headOffice.id, status: 'ACTIVE' },
+    });
+  }
+  const mainCampus = campuses['MBD-MAIN'];
+  const girlsCampus = campuses['MBD-GIRLS'];
+
   // 1. Roles
   const roleDefs = [
-    { name: 'SUPER_ADMIN', displayName: 'Super Administrator', description: 'Full system-wide access', isSystem: true },
+    { name: 'SUPER_ADMIN', displayName: 'Super Administrator (Head Office)', description: 'Full Head Office & multi-campus system access', isSystem: true },
+    { name: 'HEAD_OFFICE_ADMIN', displayName: 'Head Office Administrator', description: 'Manage Head Office, campuses, and consolidated operations', isSystem: true },
+    { name: 'CAMPUS_ADMIN', displayName: 'Campus Administrator', description: 'Complete operations & financial management for assigned campus', isSystem: true },
     { name: 'SCHOOL_ADMIN', displayName: 'School Administrator', description: 'Complete school operations & financial management', isSystem: true },
     { name: 'TEACHER', displayName: 'Teacher', description: 'Assigned classes attendance, diary, complaints, and exams', isSystem: true },
     { name: 'PARENT', displayName: 'Parent / Guardian', description: 'View linked children academics, attendance, and pay fees', isSystem: true },
@@ -38,6 +112,8 @@ async function main() {
   // 2. Permissions
   const permDefs = [
     { code: 'dashboard.admin', module: 'dashboard', description: 'View admin dashboard' },
+    { code: 'headoffice.manage', module: 'headoffice', description: 'Manage Head Office profile and multi-campus oversight' },
+    { code: 'campuses.manage', module: 'campuses', description: 'Create, edit, and manage school campuses' },
     { code: 'dashboard.teacher', module: 'dashboard', description: 'View teacher dashboard' },
     { code: 'dashboard.parent', module: 'dashboard', description: 'View parent dashboard' },
     { code: 'users.manage', module: 'users', description: 'Manage users and roles' },
@@ -75,6 +151,8 @@ async function main() {
 
   const rolePermMap = {
     SUPER_ADMIN: permDefs.map((p) => p.code),
+    HEAD_OFFICE_ADMIN: permDefs.map((p) => p.code),
+    CAMPUS_ADMIN: permDefs.filter((p) => !['headoffice.manage', 'campuses.manage'].includes(p.code)).map((p) => p.code),
     SCHOOL_ADMIN: permDefs.map((p) => p.code),
     TEACHER: [
       'dashboard.teacher',
@@ -176,19 +254,28 @@ async function main() {
   const createdSections = {};
 
   for (const c of classDefs) {
-    const cls = await prisma.class.upsert({
-      where: { code_academicYearId: { code: c.code, academicYearId: activeYear.id } },
-      update: { name: c.name, displayOrder: c.order },
-      create: {
-        name: c.name,
-        code: c.code,
-        description: `${c.name} – Rangers School`,
-        maxCapacity: 80,
-        displayOrder: c.order,
-        academicYearId: activeYear.id,
-        status: 'ACTIVE',
-      },
+    let cls = await prisma.class.findFirst({
+      where: { code: c.code, academicYearId: activeYear.id },
     });
+    if (cls) {
+      cls = await prisma.class.update({
+        where: { id: cls.id },
+        data: { name: c.name, displayOrder: c.order, campusId: cls.campusId || mainCampus.id },
+      });
+    } else {
+      cls = await prisma.class.create({
+        data: {
+          name: c.name,
+          code: c.code,
+          description: `${c.name} – Rangers School`,
+          maxCapacity: 80,
+          displayOrder: c.order,
+          academicYearId: activeYear.id,
+          campusId: mainCampus.id,
+          status: 'ACTIVE',
+        },
+      });
+    }
     createdClasses[c.code] = cls;
 
     for (const secName of ['A', 'B']) {
@@ -237,11 +324,16 @@ async function main() {
 
   // 7. Student Categories
   const catDefs = [
-    { name: 'Regular Students', description: 'Standard tuition fee category', discountType: 'PERCENTAGE', discountValue: 0 },
-    { name: 'Rangers Ward / Staff Quota', description: 'Children of Pakistan Rangers personnel & school staff', discountType: 'PERCENTAGE', discountValue: 50 },
-    { name: 'Sibling Discount', description: 'Discount for second and subsequent siblings', discountType: 'PERCENTAGE', discountValue: 15 },
-    { name: 'Merit Scholarship', description: 'Academic excellence scholarship', discountType: 'PERCENTAGE', discountValue: 25 },
-    { name: 'Orphan / Financial Aid', description: 'Full tuition assistance for eligible students', discountType: 'PERCENTAGE', discountValue: 100 },
+    { name: 'CIV', description: 'Civilian (CIV) student category', discountType: 'PERCENTAGE', discountValue: 0 },
+    { name: 'Rps', description: 'Rps student category', discountType: 'PERCENTAGE', discountValue: 0 },
+    { name: 'DOR', description: 'DOR student category', discountType: 'PERCENTAGE', discountValue: 0 },
+    { name: 'DR', description: 'DR student category', discountType: 'PERCENTAGE', discountValue: 0 },
+    { name: 'ROR', description: 'ROR student category', discountType: 'PERCENTAGE', discountValue: 0 },
+    { name: 'RR', description: 'RR student category', discountType: 'PERCENTAGE', discountValue: 0 },
+    { name: 'SLDRS', description: 'SLDRS student category', discountType: 'PERCENTAGE', discountValue: 0 },
+    { name: 'NOcs', description: 'NOcs student category', discountType: 'PERCENTAGE', discountValue: 0 },
+    { name: 'RO', description: 'RO student category', discountType: 'PERCENTAGE', discountValue: 0 },
+    { name: 'NCE', description: 'NCE student category', discountType: 'PERCENTAGE', discountValue: 0 },
   ];
 
   const categories = {};
@@ -349,11 +441,11 @@ async function main() {
   const parentHash = await bcrypt.hash(parentPassword, rounds);
   const parentUser1 = await prisma.user.upsert({
     where: { email: 'imran.parent@rangersschool.edu.pk' },
-    update: { fullName: 'Subedar Imran Ahmed' },
+    update: { fullName: 'Imran Ahmed' },
     create: {
       email: 'imran.parent@rangersschool.edu.pk',
       passwordHash: parentHash,
-      fullName: 'Subedar Imran Ahmed',
+      fullName: 'Imran Ahmed',
       phone: '+92-301-3330001',
       roleId: roles.PARENT.id,
       isActive: true,
@@ -362,10 +454,10 @@ async function main() {
 
   const parent1 = await prisma.parent.upsert({
     where: { userId: parentUser1.id },
-    update: {},
+    update: { fullName: 'Imran Ahmed' },
     create: {
       userId: parentUser1.id,
-      fullName: 'Subedar Imran Ahmed',
+      fullName: 'Imran Ahmed',
       cnic: '42201-5551112-3',
       primaryMobile: '+92-301-3330001',
       email: 'imran.parent@rangersschool.edu.pk',
@@ -408,28 +500,28 @@ async function main() {
       studentCode: 'RS-2026-0001',
       admissionNumber: 'ADM-2026-001',
       fullName: 'Hamza Imran',
-      fatherName: 'Subedar Imran Ahmed',
+      fatherName: 'Imran Ahmed',
       dateOfBirth: new Date('2015-05-14'),
       gender: 'MALE',
       bFormNumber: '42201-9900111-1',
       bloodGroup: 'O+',
       classCode: 'G5',
       sectionName: 'A',
-      categoryName: 'Rangers Ward / Staff Quota',
+      categoryName: 'Rps',
       parentId: parent1.id,
     },
     {
       studentCode: 'RS-2026-0002',
       admissionNumber: 'ADM-2026-002',
       fullName: 'Fatima Imran',
-      fatherName: 'Subedar Imran Ahmed',
+      fatherName: 'Imran Ahmed',
       dateOfBirth: new Date('2017-09-22'),
       gender: 'FEMALE',
       bFormNumber: '42201-9900112-2',
       bloodGroup: 'O+',
       classCode: 'G3',
       sectionName: 'A',
-      categoryName: 'Rangers Ward / Staff Quota',
+      categoryName: 'Rps',
       parentId: parent1.id,
     },
     {
@@ -443,7 +535,7 @@ async function main() {
       bloodGroup: 'A+',
       classCode: 'G5',
       sectionName: 'A',
-      categoryName: 'Regular Students',
+      categoryName: 'CIV',
       parentId: parent2.id,
     },
     {
@@ -457,7 +549,7 @@ async function main() {
       bloodGroup: 'B+',
       classCode: 'G5',
       sectionName: 'A',
-      categoryName: 'Merit Scholarship',
+      categoryName: 'CIV',
       parentId: parent2.id,
     },
   ];
@@ -694,8 +786,114 @@ async function main() {
     });
   }
 
+  // 17. Seed Head Office Admin & Campus Admins + Backfill campusId on existing records
+  await prisma.user.upsert({
+    where: { email: 'headoffice@rangersschool.edu.pk' },
+    update: { fullName: 'Head Office Director', roleId: roles.HEAD_OFFICE_ADMIN.id, campusId: null, isActive: true },
+    create: {
+      email: 'headoffice@rangersschool.edu.pk',
+      passwordHash: adminHash,
+      fullName: 'Head Office Director',
+      phone: '+92-546-501100',
+      roleId: roles.HEAD_OFFICE_ADMIN.id,
+      campusId: null,
+      isActive: true,
+    },
+  });
+
+  await prisma.user.upsert({
+    where: { email: 'main.campus@rangersschool.edu.pk' },
+    update: { fullName: 'Main Campus Principal', roleId: roles.CAMPUS_ADMIN.id, campusId: mainCampus.id, isActive: true },
+    create: {
+      email: 'main.campus@rangersschool.edu.pk',
+      passwordHash: adminHash,
+      fullName: 'Main Campus Principal',
+      phone: '+92-546-501101',
+      roleId: roles.CAMPUS_ADMIN.id,
+      campusId: mainCampus.id,
+      isActive: true,
+    },
+  });
+
+  await prisma.user.upsert({
+    where: { email: 'girls.campus@rangersschool.edu.pk' },
+    update: { fullName: 'Girls Wing Principal', roleId: roles.CAMPUS_ADMIN.id, campusId: girlsCampus.id, isActive: true },
+    create: {
+      email: 'girls.campus@rangersschool.edu.pk',
+      passwordHash: adminHash,
+      fullName: 'Girls Wing Principal',
+      phone: '+92-546-501102',
+      roleId: roles.CAMPUS_ADMIN.id,
+      campusId: girlsCampus.id,
+      isActive: true,
+    },
+  });
+
+  // Backfill existing operational records to Main Campus if campusId is null
+  await prisma.class.updateMany({ where: { campusId: null }, data: { campusId: mainCampus.id } });
+  await prisma.teacher.updateMany({ where: { campusId: null }, data: { campusId: mainCampus.id } });
+  await prisma.student.updateMany({ where: { campusId: null }, data: { campusId: mainCampus.id } });
+  await prisma.exam.updateMany({ where: { campusId: null }, data: { campusId: mainCampus.id } });
+  await prisma.feeStructure.updateMany({ where: { campusId: null }, data: { campusId: mainCampus.id } });
+  await prisma.feeVoucher.updateMany({ where: { campusId: null }, data: { campusId: mainCampus.id } });
+
+  // 18. Seed Default Section Heads (each overseeing multiple classes)
+  const sectionHeadDefs = [
+    {
+      code: 'SH-JUNIOR',
+      title: 'Junior Wing Section Head',
+      fullName: 'Mrs. Sadia Kamran',
+      email: 'junior.head@rangersschool.edu.pk',
+      phone: '+92-300-5461001',
+      description: 'Oversees Playgroup, Nursery, Prep, and Primary classes (Grades 1–5)',
+      classCodes: ['PG', 'NUR', 'PREP', 'G1', 'G2', 'G3', 'G4', 'G5'],
+    },
+    {
+      code: 'SH-SENIOR',
+      title: 'Senior School Section Head',
+      fullName: 'Mr. Tariq Aziz',
+      email: 'senior.head@rangersschool.edu.pk',
+      phone: '+92-300-5461002',
+      description: 'Oversees Middle & Matriculation classes (Grades 6–10)',
+      classCodes: ['G6', 'G7', 'G8', 'G9', 'G10'],
+    },
+    {
+      code: 'SH-COLLEGE',
+      title: 'Intermediate / College Section Head',
+      fullName: 'Prof. Dr. Naveed Ahmed',
+      email: 'college.head@rangersschool.edu.pk',
+      phone: '+92-300-5461003',
+      description: 'Oversees 1st Year & 2nd Year Intermediate programs (Pre-Medical, Pre-Engineering, ICS)',
+      classCodes: ['INT1', 'INT2'],
+    },
+  ];
+
+  for (const sh of sectionHeadDefs) {
+    const head = await prisma.sectionHead.upsert({
+      where: { code: sh.code },
+      update: { title: sh.title, fullName: sh.fullName, campusId: mainCampus.id },
+      create: {
+        code: sh.code,
+        title: sh.title,
+        fullName: sh.fullName,
+        email: sh.email,
+        phone: sh.phone,
+        description: sh.description,
+        campusId: mainCampus.id,
+        status: 'ACTIVE',
+      },
+    });
+    await prisma.class.updateMany({
+      where: { code: { in: sh.classCodes }, campusId: mainCampus.id, sectionHeadId: null },
+      data: { sectionHeadId: head.id },
+    });
+  }
+
   console.log('Seed completed successfully!');
-  console.log(`Admin login: ${adminEmail}`);
+  console.log(`Head Office Super Admin: ${adminEmail}`);
+  console.log('Head Office Admin: headoffice@rangersschool.edu.pk');
+  console.log('Main Campus Admin: main.campus@rangersschool.edu.pk');
+  console.log('Girls Campus Admin: girls.campus@rangersschool.edu.pk');
   console.log('Teacher login: ayesha.teacher@rangersschool.edu.pk');
   console.log('Parent login (2 children): imran.parent@rangersschool.edu.pk');
 }

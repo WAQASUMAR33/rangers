@@ -8,6 +8,7 @@ import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import theme from '@/theme/theme';
 import { AuthProvider } from '@/hooks/useAuth';
+import { CampusProvider } from '@/hooks/useCampus';
 
 export default function ThemeRegistry({ children }) {
   return (
@@ -15,7 +16,9 @@ export default function ThemeRegistry({ children }) {
       <ThemeProvider theme={theme}>
         <CssBaseline />
         <LocalizationProvider dateAdapter={AdapterDayjs}>
-          <AuthProvider>{children}</AuthProvider>
+          <AuthProvider>
+            <CampusProvider>{children}</CampusProvider>
+          </AuthProvider>
         </LocalizationProvider>
       </ThemeProvider>
     </AppRouterCacheProvider>

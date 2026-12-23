@@ -1,6 +1,6 @@
 import prisma from '@/lib/prisma';
 import { requireAuth, ADMIN_ROLES } from '@/lib/permissions';
-import { ok, badRequest, notFound, serverError, logAudit } from '@/lib/helpers';
+import { ok, badRequest, notFound, conflict, serverError, logAudit } from '@/lib/helpers';
 
 export async function PUT(request, { params }) {
   try {
@@ -13,6 +13,25 @@ export async function PUT(request, { params }) {
     if (!existing) return notFound('Fee structure not found');
 
     const body = await request.json();
+
+    // Prevent two structures for the same Class + Student Category + Session + Campus
+    const nextClassId = body.classId ? Number(body.classId) : existing.classId;
+    const nextYearId = body.academicYearId ? Number(body.academicYearId) : existing.academicYearId;
+    const nextCategoryId =
+      body.categoryId !== undefined ? (body.categoryId ? Number(body.categoryId) : null) : existing.categoryId;
+    const duplicate = await prisma.feeStructure.findFirst({
+      where: {
+        id: { not: structId },
+        academicYearId: nextYearId,
+        classId: nextClassId,
+        sectionId: existing.sectionId,
+        categoryId: nextCategoryId,
+        campusId: existing.campusId,
+      },
+    });
+    if (duplicate) {
+      return conflict('Another fee structure already exists for this class and student category.');
+    }
 
     const updated = await prisma.$transaction(async (tx) => {
       if (Array.isArray(body.items) && body.items.length > 0) {
@@ -35,7 +54,7 @@ export async function PUT(request, { params }) {
           ...(body.categoryId !== undefined ? { categoryId: body.categoryId ? Number(body.categoryId) : null } : {}),
           ...(body.status ? { status: body.status } : {}),
         },
-        include: { items: { include: { feeHead: true } }, class: true, academicYear: true },
+        include: { items: { include: { feeHead: true } }, class: true, academicYear: true, category: true },
       });
     });
 

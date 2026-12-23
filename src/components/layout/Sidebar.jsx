@@ -41,6 +41,9 @@ import GradingOutlinedIcon from '@mui/icons-material/GradingOutlined';
 import CampaignOutlinedIcon from '@mui/icons-material/CampaignOutlined';
 import ChildCareOutlinedIcon from '@mui/icons-material/ChildCareOutlined';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
+import CorporateFareOutlinedIcon from '@mui/icons-material/CorporateFareOutlined';
+import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined';
+import SupervisorAccountOutlinedIcon from '@mui/icons-material/SupervisorAccountOutlined';
 import SearchIcon from '@mui/icons-material/Search';
 import CloseIcon from '@mui/icons-material/Close';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -61,6 +64,16 @@ const PORTAL_MENUS = {
           label: 'Dashboard',
           href: '/admin/dashboard',
           icon: <DashboardOutlinedIcon fontSize="small" />,
+        },
+        {
+          id: 'admin-headoffice-group',
+          label: 'Head Office & Campuses',
+          icon: <CorporateFareOutlinedIcon fontSize="small" />,
+          headOfficeOnly: true,
+          children: [
+            { label: 'Head Office Overview', href: '/admin/head-office', icon: <CorporateFareOutlinedIcon fontSize="small" /> },
+            { label: 'Manage Campuses', href: '/admin/campuses', icon: <ApartmentOutlinedIcon fontSize="small" /> },
+          ],
         },
       ],
     },
@@ -83,6 +96,7 @@ const PORTAL_MENUS = {
           icon: <SchoolOutlinedIcon fontSize="small" />,
           children: [
             { label: 'Academic Years', href: '/admin/academic-years', icon: <CalendarMonthOutlinedIcon fontSize="small" /> },
+            { label: 'Section Heads', href: '/admin/section-heads', icon: <SupervisorAccountOutlinedIcon fontSize="small" /> },
             { label: 'Classes & Sections', href: '/admin/classes', icon: <ClassOutlinedIcon fontSize="small" /> },
             { label: 'Teachers & Faculty', href: '/admin/teachers', icon: <SchoolOutlinedIcon fontSize="small" /> },
           ],
@@ -232,7 +246,23 @@ export default function Sidebar({
   const [search, setSearch] = useState('');
   const [openGroups, setOpenGroups] = useState({});
 
-  const menuSections = useMemo(() => PORTAL_MENUS[portal] || PORTAL_MENUS.ADMIN, [portal]);
+  const isHeadOffice = Boolean(
+    user &&
+      (user.isHeadOffice ||
+        user.role === 'SUPER_ADMIN' ||
+        user.role === 'HEAD_OFFICE_ADMIN' ||
+        (user.role === 'SCHOOL_ADMIN' && !user.campusId))
+  );
+
+  const menuSections = useMemo(() => {
+    const raw = PORTAL_MENUS[portal] || PORTAL_MENUS.ADMIN;
+    return raw
+      .map((sec) => ({
+        ...sec,
+        items: sec.items.filter((item) => !item.headOfficeOnly || isHeadOffice),
+      }))
+      .filter((sec) => sec.items.length > 0);
+  }, [portal, isHeadOffice]);
 
   const isRouteActive = (href) => {
     if (!href) return false;

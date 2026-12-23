@@ -1,5 +1,5 @@
 import prisma from '@/lib/prisma';
-import { requireAuth, ADMIN_ROLES } from '@/lib/permissions';
+import { requireAuth, ADMIN_ROLES, isHeadOfficeUser } from '@/lib/permissions';
 import { hashPassword } from '@/lib/auth';
 import { ok, notFound, serverError, logAudit } from '@/lib/helpers';
 
@@ -18,6 +18,9 @@ export async function PUT(request, { params }) {
     if (body.fullName) updateData.fullName = body.fullName;
     if (body.phone !== undefined) updateData.phone = body.phone;
     if (body.roleId) updateData.roleId = Number(body.roleId);
+    if (body.campusId !== undefined && isHeadOfficeUser(user)) {
+      updateData.campusId = body.campusId ? Number(body.campusId) : null;
+    }
     if (body.isActive !== undefined) updateData.isActive = Boolean(body.isActive);
     if (body.newPassword && body.newPassword.length >= 8) {
       updateData.passwordHash = await hashPassword(body.newPassword);
@@ -26,7 +29,7 @@ export async function PUT(request, { params }) {
     const updated = await prisma.user.update({
       where: { id: targetId },
       data: updateData,
-      select: { id: true, email: true, fullName: true, phone: true, isActive: true, role: true },
+      select: { id: true, email: true, fullName: true, phone: true, campusId: true, isActive: true, role: true, campus: { select: { id: true, name: true, code: true } } },
     });
 
     if (body.isActive === false) {

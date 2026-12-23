@@ -4,15 +4,25 @@ import prisma from './prisma';
 
 export const ROLES = {
   SUPER_ADMIN: 'SUPER_ADMIN',
+  HEAD_OFFICE_ADMIN: 'HEAD_OFFICE_ADMIN',
+  CAMPUS_ADMIN: 'CAMPUS_ADMIN',
   SCHOOL_ADMIN: 'SCHOOL_ADMIN',
   TEACHER: 'TEACHER',
   PARENT: 'PARENT',
 };
 
-export const ADMIN_ROLES = [ROLES.SUPER_ADMIN, ROLES.SCHOOL_ADMIN];
+export const HEAD_OFFICE_ROLES = [ROLES.SUPER_ADMIN, ROLES.HEAD_OFFICE_ADMIN];
+export const ADMIN_ROLES = [ROLES.SUPER_ADMIN, ROLES.HEAD_OFFICE_ADMIN, ROLES.CAMPUS_ADMIN, ROLES.SCHOOL_ADMIN];
 
 export function isAdmin(user) {
   return Boolean(user && ADMIN_ROLES.includes(user.role));
+}
+
+export function isHeadOfficeUser(user) {
+  if (!user) return false;
+  if (HEAD_OFFICE_ROLES.includes(user.role)) return true;
+  if (user.role === ROLES.SCHOOL_ADMIN && !user.campusId) return true;
+  return false;
 }
 
 export async function requireAuth(request, options = {}) {

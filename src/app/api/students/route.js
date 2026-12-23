@@ -1,5 +1,6 @@
 import prisma from '@/lib/prisma';
 import { requireAuth, ADMIN_ROLES, ROLES } from '@/lib/permissions';
+import { resolveCampusScope, resolveWriteCampusId } from '@/lib/campus';
 import { hashPassword } from '@/lib/auth';
 import { ok, created, badRequest, serverError, parsePagination, logAudit } from '@/lib/helpers';
 import { validateBody, studentSchema } from '@/lib/validation';
@@ -9,6 +10,7 @@ export async function GET(request) {
     const { user, error } = await requireAuth(request, { roles: [...ADMIN_ROLES, ROLES.TEACHER] });
     if (error) return error;
 
+    const scope = await resolveCampusScope(request, user);
     const { searchParams } = new URL(request.url);
     const { page, limit, skip } = parsePagination(searchParams, 25, 200);
     const search = searchParams.get('search') || '';
@@ -21,6 +23,7 @@ export async function GET(request) {
 
     const where = {
       deletedAt: null,
+      ...scope.whereCampus,
       ...(classId ? { classId: Number(classId) } : {}),
       ...(sectionId ? { sectionId: Number(sectionId) } : {}),
       ...(categoryId ? { categoryId: Number(categoryId) } : {}),
@@ -67,6 +70,7 @@ export async function GET(request) {
         take: limit,
         orderBy: { createdAt: 'desc' },
         include: {
+          campus: { select: { id: true, name: true, code: true } },
           class: { select: { id: true, name: true, code: true } },
           section: { select: { id: true, name: true } },
           category: { select: { id: true, name: true, discountType: true, discountValue: true } },
@@ -99,7 +103,10 @@ export async function POST(request) {
     // Check section capacity unless admin explicitly overrides
     const section = await prisma.section.findUnique({
       where: { id: data.sectionId },
-      include: { _count: { select: { students: { where: { deletedAt: null, admissionStatus: 'ACTIVE' } } } } },
+      include: {
+        class: { select: { campusId: true } },
+        _count: { select: { students: { where: { deletedAt: null, admissionStatus: 'ACTIVE' } } } },
+      },
     });
     if (!section) return badRequest('Selected section does not exist.');
     if (!data.overrideCapacity && section._count.students >= section.capacity) {
@@ -107,6 +114,8 @@ export async function POST(request) {
         `Section ${section.name} has reached its configured capacity (${section.capacity}). Enable capacity override to proceed.`
       );
     }
+
+    const effectiveCampusId = await resolveWriteCampusId(request, user, body.campusId, section.class?.campusId || null);
 
     const count = await prisma.student.count();
     const yearStr = new Date().getFullYear();
@@ -186,6 +195,7 @@ export async function POST(request) {
           matricMarksObtained: data.studentType === 'INTERMEDIATE' ? data.matricMarksObtained || null : null,
           admissionDate: data.admissionDate ? new Date(data.admissionDate) : new Date(),
           academicYearId: data.academicYearId,
+          campusId: effectiveCampusId,
           classId: data.classId,
           sectionId: data.sectionId,
           categoryId: data.categoryId,

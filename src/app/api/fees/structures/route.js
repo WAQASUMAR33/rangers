@@ -1,22 +1,36 @@
 import prisma from '@/lib/prisma';
 import { requireAuth, ADMIN_ROLES } from '@/lib/permissions';
-import { ok, created, badRequest, serverError, logAudit } from '@/lib/helpers';
+import { resolveCampusScope, resolveWriteCampusId } from '@/lib/campus';
+import { ok, created, badRequest, conflict, serverError, logAudit } from '@/lib/helpers';
 import { validateBody, feeStructureSchema } from '@/lib/validation';
 
 export async function GET(request) {
   try {
-    const { error } = await requireAuth(request, { roles: ADMIN_ROLES });
+    const { user, error } = await requireAuth(request, { roles: ADMIN_ROLES });
     if (error) return error;
 
+    const scope = await resolveCampusScope(request, user);
+    const { searchParams } = new URL(request.url);
+    const academicYearId = searchParams.get('academicYearId');
+    const classId = searchParams.get('classId');
+    const categoryId = searchParams.get('categoryId');
+
     const structures = await prisma.feeStructure.findMany({
-      include: {
-        academicYear: { select: { id: true, name: true } },
-        class: { select: { id: true, name: true } },
-        section: { select: { id: true, name: true } },
-        category: { select: { id: true, name: true } },
-        items: { include: { feeHead: { select: { id: true, name: true, feeType: true } } } },
+      where: {
+        ...scope.whereCampus,
+        ...(academicYearId ? { academicYearId: Number(academicYearId) } : {}),
+        ...(classId ? { classId: Number(classId) } : {}),
+        ...(categoryId === 'DEFAULT' ? { categoryId: null } : categoryId ? { categoryId: Number(categoryId) } : {}),
       },
-      orderBy: [{ classId: 'asc' }, { createdAt: 'desc' }],
+      include: {
+        campus: { select: { id: true, name: true, code: true } },
+        academicYear: { select: { id: true, name: true } },
+        class: { select: { id: true, name: true, code: true, displayOrder: true } },
+        section: { select: { id: true, name: true } },
+        category: { select: { id: true, name: true, discountType: true, discountValue: true } },
+        items: { include: { feeHead: { select: { id: true, name: true, code: true, feeType: true, frequency: true } } } },
+      },
+      orderBy: [{ classId: 'asc' }, { categoryId: 'asc' }, { createdAt: 'desc' }],
     });
 
     return ok(structures);
@@ -34,10 +48,33 @@ export async function POST(request) {
     const { data, errors, message } = validateBody(feeStructureSchema, body);
     if (errors) return badRequest(message, errors);
 
+    const cls = await prisma.class.findUnique({ where: { id: data.classId }, select: { id: true, campusId: true } });
+    if (!cls) return badRequest('Selected class does not exist.');
+
+    const effectiveCampusId = await resolveWriteCampusId(request, user, body.campusId, cls.campusId);
+
+    // Prevent duplicate structures for the same Class + Student Category + Session + Campus
+    const duplicate = await prisma.feeStructure.findFirst({
+      where: {
+        academicYearId: data.academicYearId,
+        classId: data.classId,
+        sectionId: data.sectionId || null,
+        categoryId: data.categoryId || null,
+        campusId: effectiveCampusId || null,
+      },
+      include: { category: { select: { name: true } } },
+    });
+    if (duplicate) {
+      return conflict(
+        `A fee structure already exists for this class and ${duplicate.category?.name || 'Default (All Categories)'} category. Edit the existing structure instead.`
+      );
+    }
+
     const structure = await prisma.feeStructure.create({
       data: {
         name: data.name,
         academicYearId: data.academicYearId,
+        campusId: effectiveCampusId,
         classId: data.classId,
         sectionId: data.sectionId || null,
         categoryId: data.categoryId || null,
@@ -50,7 +87,7 @@ export async function POST(request) {
           })),
         },
       },
-      include: { items: { include: { feeHead: true } }, class: true, academicYear: true },
+      include: { items: { include: { feeHead: true } }, class: true, academicYear: true, category: true },
     });
 
     await logAudit({
@@ -58,7 +95,7 @@ export async function POST(request) {
       action: 'FEE_STRUCTURE_CREATED',
       module: 'FEES',
       recordId: structure.id,
-      details: { name: structure.name, classId: structure.classId },
+      details: { name: structure.name, classId: structure.classId, categoryId: structure.categoryId },
     });
 
     return created(structure, 'Fee structure created');

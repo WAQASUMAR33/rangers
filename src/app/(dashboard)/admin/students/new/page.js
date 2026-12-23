@@ -51,9 +51,14 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh';
 import GavelOutlinedIcon from '@mui/icons-material/GavelOutlined';
 import VerifiedOutlinedIcon from '@mui/icons-material/VerifiedOutlined';
+import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined';
+import FamilyRestroomOutlinedIcon from '@mui/icons-material/FamilyRestroomOutlined';
+import DiscountOutlinedIcon from '@mui/icons-material/DiscountOutlined';
+import CircularProgress from '@mui/material/CircularProgress';
 import dayjs from 'dayjs';
 import PageHeader from '@/components/common/PageHeader';
 import { LoadingState } from '@/components/common/StateViews';
+import { useCampus } from '@/hooks/useCampus';
 
 const STEPS = [
   'Candidate & Siblings',
@@ -87,11 +92,15 @@ const COLLEGE_DOC_CHECKLIST = [
 
 export default function NewStudentAdmissionPage() {
   const router = useRouter();
+  const { campuses, activeCampusId, isHeadOffice } = useCampus();
   const [activeStep, setActiveStep] = useState(0);
   const [loadingMeta, setLoadingMeta] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [uploadingDocKey, setUploadingDocKey] = useState('');
+  const [loadingAdmNo, setLoadingAdmNo] = useState(false);
+  const [fetchingSiblings, setFetchingSiblings] = useState(false);
+  const [siblingLookup, setSiblingLookup] = useState(null);
   const [toast, setToast] = useState({ open: false, message: '', severity: 'success' });
 
   const [classes, setClasses] = useState([]);
@@ -100,11 +109,12 @@ export default function NewStudentAdmissionPage() {
   const [parents, setParents] = useState([]);
 
   const [form, setForm] = useState({
-    // Student Wing
+    // Student Wing & Campus
     studentType: 'SCHOOL', // SCHOOL | INTERMEDIATE
+    campusId: '',
 
     // Step 1: Candidate & Siblings (Items 1-9)
-    admissionNumber: `ADM-${dayjs().format('YYYY')}-${String(Math.floor(100 + Math.random() * 900))}`,
+    admissionNumber: '',
     fullName: '',
     dateOfBirth: '2015-05-15',
     gender: 'MALE',
@@ -216,6 +226,95 @@ export default function NewStudentAdmissionPage() {
   useEffect(() => {
     loadMeta();
   }, [loadMeta]);
+
+  const fetchCampusAdmissionNo = useCallback(async (targetCampusId) => {
+    setLoadingAdmNo(true);
+    try {
+      const qs = targetCampusId ? `?campusId=${encodeURIComponent(targetCampusId)}` : '';
+      const res = await fetch(`/api/students/next-admission-no${qs}`, { credentials: 'include' });
+      const json = await res.json();
+      if (res.ok && json.data?.admissionNumber) {
+        setForm((prev) => ({
+          ...prev,
+          campusId: prev.campusId || (json.data.campusId ? String(json.data.campusId) : ''),
+          admissionNumber: json.data.admissionNumber,
+        }));
+      }
+    } finally {
+      setLoadingAdmNo(false);
+    }
+  }, []);
+
+  // Initialize campusId from active campus context or first available campus, and fetch campus-wise admission number
+  useEffect(() => {
+    const defaultCampusId =
+      activeCampusId && activeCampusId !== 'ALL'
+        ? String(activeCampusId)
+        : campuses[0]?.id
+          ? String(campuses[0].id)
+          : '';
+    if (defaultCampusId && !form.campusId) {
+      setForm((prev) => ({ ...prev, campusId: defaultCampusId }));
+      fetchCampusAdmissionNo(defaultCampusId);
+    } else if (!defaultCampusId && !form.admissionNumber) {
+      fetchCampusAdmissionNo('');
+    }
+  }, [activeCampusId, campuses, form.campusId, form.admissionNumber, fetchCampusAdmissionNo]);
+
+  // Auto-fetch siblings & matched parent whenever Father CNIC or Mother CNIC is entered
+  useEffect(() => {
+    const cnicToQuery = (form.fatherCnic || form.motherCnic || '').trim();
+    const digits = cnicToQuery.replace(/\D/g, '');
+    if (digits.length < 5) {
+      setSiblingLookup(null);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setFetchingSiblings(true);
+      try {
+        const res = await fetch(`/api/students/siblings?cnic=${encodeURIComponent(cnicToQuery)}`, {
+          credentials: 'include',
+        });
+        const json = await res.json();
+        if (res.ok && json.data) {
+          setSiblingLookup(json.data);
+          const fetchedSiblings = json.data.siblings || [];
+          const matchedParent = json.data.matchedParent;
+
+          setForm((prev) => {
+            const nextSibs = [0, 1, 2, 3].map((idx) =>
+              fetchedSiblings[idx]
+                ? { name: fetchedSiblings[idx].fullName, className: fetchedSiblings[idx].className }
+                : { name: '', className: '' }
+            );
+            const nextState = {
+              ...prev,
+              siblingsAtSchool: fetchedSiblings.length > 0 ? nextSibs : prev.siblingsAtSchool,
+            };
+            if (matchedParent) {
+              nextState.parentMode = 'EXISTING';
+              nextState.parentId = String(matchedParent.id);
+              if (!prev.fatherName && matchedParent.fullName) nextState.fatherName = matchedParent.fullName;
+              if (!prev.fatherMobile && matchedParent.primaryMobile) nextState.fatherMobile = matchedParent.primaryMobile;
+              if (!prev.fatherOccupation && matchedParent.occupation) nextState.fatherOccupation = matchedParent.occupation;
+              if (!prev.address && matchedParent.address) nextState.address = matchedParent.address;
+            }
+            return nextState;
+          });
+        }
+      } finally {
+        setFetchingSiblings(false);
+      }
+    }, 450);
+
+    return () => clearTimeout(timer);
+  }, [form.fatherCnic, form.motherCnic]);
+
+  const handleCampusChange = (newCampusId) => {
+    setForm((prev) => ({ ...prev, campusId: newCampusId, classId: '', sectionId: '' }));
+    fetchCampusAdmissionNo(newCampusId);
+  };
 
   const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
 
@@ -358,6 +457,7 @@ export default function NewStudentAdmissionPage() {
       const cleanedSiblings = form.siblingsAtSchool.filter((s) => s.name.trim() || s.className.trim());
 
       const payload = {
+        campusId: form.campusId ? Number(form.campusId) : null,
         admissionNumber: form.admissionNumber.trim(),
         studentType: form.studentType,
         fullName: form.fullName.trim(),
@@ -577,27 +677,58 @@ export default function NewStudentAdmissionPage() {
                     </Box>
                   </Paper>
 
-                  <Grid container spacing={2.25}>
+                  <Grid container spacing={2}>
                     <Grid size={{ xs: 12, sm: 6 }}>
                       <TextField
-                        label="Admission Number (Adm No)"
+                        select
+                        size="small"
+                        label="Campus (Admission No. Prefix)"
+                        value={form.campusId}
+                        onChange={(e) => handleCampusChange(e.target.value)}
+                        disabled={!isHeadOffice && campuses.length <= 1}
+                        required
+                        fullWidth
+                        slotProps={{
+                          input: {
+                            startAdornment: (
+                              <InputAdornment position="start">
+                                <ApartmentOutlinedIcon fontSize="small" color="action" />
+                              </InputAdornment>
+                            ),
+                          },
+                        }}
+                      >
+                        {campuses.map((c) => (
+                          <MenuItem key={c.id} value={String(c.id)}>
+                            {c.code} — {c.name}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                    </Grid>
+                    <Grid size={{ xs: 12, sm: 6 }}>
+                      <TextField
+                        size="small"
+                        label="Admission Number (Campus-Wise)"
                         value={form.admissionNumber}
                         onChange={(e) => setField('admissionNumber', e.target.value)}
                         required
                         fullWidth
                         slotProps={{
                           input: {
-                            startAdornment: <InputAdornment position="start"><BadgeOutlinedIcon fontSize="small" color="action" /></InputAdornment>,
+                            startAdornment: (
+                              <InputAdornment position="start">
+                                <BadgeOutlinedIcon fontSize="small" color="action" />
+                              </InputAdornment>
+                            ),
                             endAdornment: (
                               <InputAdornment position="end">
                                 <IconButton
                                   size="small"
-                                  title="Auto-generate Admission Number"
-                                  onClick={() =>
-                                    setField('admissionNumber', `${isIntermediate ? 'COL' : 'ADM'}-${dayjs().format('YYYY')}-${String(Math.floor(1000 + Math.random() * 9000))}`)
-                                  }
+                                  title="Generate Next Campus Admission Number"
+                                  disabled={loadingAdmNo}
+                                  onClick={() => fetchCampusAdmissionNo(form.campusId)}
                                 >
-                                  <AutoFixHighIcon fontSize="small" />
+                                  {loadingAdmNo ? <CircularProgress size={16} /> : <AutoFixHighIcon fontSize="small" />}
                                 </IconButton>
                               </InputAdornment>
                             ),
@@ -607,6 +738,7 @@ export default function NewStudentAdmissionPage() {
                     </Grid>
                     <Grid size={{ xs: 12, sm: 6 }}>
                       <TextField
+                        size="small"
                         label="1. Name of Candidate"
                         placeholder="Full name as per B-Form / Matric Certificate"
                         value={form.fullName}
@@ -615,8 +747,9 @@ export default function NewStudentAdmissionPage() {
                         fullWidth
                       />
                     </Grid>
-                    <Grid size={{ xs: 12, sm: 4 }}>
+                    <Grid size={{ xs: 12, sm: 6 }}>
                       <TextField
+                        size="small"
                         label="3. Date of Birth"
                         type="date"
                         value={form.dateOfBirth}
@@ -627,8 +760,24 @@ export default function NewStudentAdmissionPage() {
                         fullWidth
                       />
                     </Grid>
-                    <Grid size={{ xs: 12, sm: 4 }}>
+                    <Grid size={{ xs: 12, sm: 6 }}>
                       <TextField
+                        select
+                        size="small"
+                        label="5. Gender"
+                        value={form.gender}
+                        onChange={(e) => setField('gender', e.target.value)}
+                        required
+                        fullWidth
+                      >
+                        <MenuItem value="MALE">Male</MenuItem>
+                        <MenuItem value="FEMALE">Female</MenuItem>
+                        <MenuItem value="OTHER">Other</MenuItem>
+                      </TextField>
+                    </Grid>
+                    <Grid size={{ xs: 12, sm: 6 }}>
+                      <TextField
+                        size="small"
                         label="6. Place of Birth (P.O. Birth)"
                         placeholder="e.g. Mandi Bahauddin"
                         value={form.placeOfBirth}
@@ -636,34 +785,25 @@ export default function NewStudentAdmissionPage() {
                         fullWidth
                       />
                     </Grid>
-                    <Grid size={{ xs: 12, sm: 4 }}>
-                      <TextField select label="7. Religion" value={form.religion} onChange={(e) => setField('religion', e.target.value)} fullWidth>
+                    <Grid size={{ xs: 12, sm: 6 }}>
+                      <TextField size="small" select label="7. Religion" value={form.religion} onChange={(e) => setField('religion', e.target.value)} fullWidth>
                         {RELIGIONS.map((r) => <MenuItem key={r} value={r}>{r}</MenuItem>)}
                       </TextField>
                     </Grid>
-                    <Grid size={{ xs: 12, sm: 5 }}>
-                      <Typography variant="caption" color="text.secondary" fontWeight={600} display="block" sx={{ mb: 0.5 }}>
-                        5. Gender *
-                      </Typography>
-                      <ToggleButtonGroup exclusive fullWidth size="small" value={form.gender} onChange={(_, v) => v && setField('gender', v)} sx={{ height: 42 }}>
-                        <ToggleButton value="MALE"><MaleIcon fontSize="small" sx={{ mr: 0.5 }} /> Male</ToggleButton>
-                        <ToggleButton value="FEMALE"><FemaleIcon fontSize="small" sx={{ mr: 0.5 }} /> Female</ToggleButton>
-                        <ToggleButton value="OTHER">Other</ToggleButton>
-                      </ToggleButtonGroup>
+                    <Grid size={{ xs: 12, sm: 6 }}>
+                      <TextField size="small" label="B-Form / CRC Number" placeholder="34402-1234567-1" value={form.bFormNumber} onChange={(e) => setField('bFormNumber', e.target.value)} fullWidth />
                     </Grid>
-                    <Grid size={{ xs: 12, sm: 4 }}>
-                      <TextField label="B-Form / CRC Number" placeholder="34402-1234567-1" value={form.bFormNumber} onChange={(e) => setField('bFormNumber', e.target.value)} fullWidth />
-                    </Grid>
-                    <Grid size={{ xs: 12, sm: 3 }}>
-                      <TextField select label="Blood Group" value={form.bloodGroup} onChange={(e) => setField('bloodGroup', e.target.value)} fullWidth>
+                    <Grid size={{ xs: 12, sm: 6 }}>
+                      <TextField size="small" select label="Blood Group" value={form.bloodGroup} onChange={(e) => setField('bloodGroup', e.target.value)} fullWidth>
                         <MenuItem value="">Unknown</MenuItem>
                         {BLOOD_GROUPS.map((bg) => <MenuItem key={bg} value={bg}>{bg}</MenuItem>)}
                       </TextField>
                     </Grid>
-                    <Grid size={{ xs: 12 }}>
+                    <Grid size={{ xs: 12, sm: 6 }}>
                       <TextField
+                        size="small"
                         label="8. Hobbies / Any Other Special Interest"
-                        placeholder="e.g. Cricket, Calligraphy, Robotics, Debate, Reading"
+                        placeholder="e.g. Cricket, Calligraphy, Debate, Reading"
                         value={form.hobbies}
                         onChange={(e) => setField('hobbies', e.target.value)}
                         fullWidth
@@ -673,34 +813,109 @@ export default function NewStudentAdmissionPage() {
 
                   <Divider />
 
-                  {/* Item 9: Siblings studying at RPS&C */}
+                  {/* Item 9: Parent CNIC Auto-Sibling Lookup & Siblings studying at RPS&C */}
                   <Box>
-                    <Typography variant="subtitle2" color="primary.main" sx={{ mb: 1.5 }}>
-                      9. Siblings Studying at RPS&amp;C (Name &amp; Class — up to 4)
-                    </Typography>
-                    <Grid container spacing={1.5}>
+                    <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1} sx={{ mb: 1.5 }}>
+                      <Typography variant="subtitle2" color="primary.main">
+                        9. Parent CNIC Lookup &amp; Siblings Studying at RPS&amp;C
+                      </Typography>
+                      {fetchingSiblings && (
+                        <Chip
+                          size="small"
+                          icon={<CircularProgress size={12} />}
+                          label="Checking siblings..."
+                          sx={{ borderRadius: 0 }}
+                        />
+                      )}
+                    </Stack>
+
+                    <Grid container spacing={2} sx={{ mb: 2 }}>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField
+                          size="small"
+                          label="Parent / Father CNIC (Auto-Fetch Siblings)"
+                          placeholder="e.g. 42201-5551112-3"
+                          value={form.fatherCnic}
+                          onChange={(e) => setField('fatherCnic', e.target.value)}
+                          fullWidth
+                          helperText="Enter Parent CNIC to automatically fetch enrolled siblings and link parent account"
+                          slotProps={{
+                            input: {
+                              startAdornment: (
+                                <InputAdornment position="start">
+                                  <FamilyRestroomOutlinedIcon fontSize="small" color="action" />
+                                </InputAdornment>
+                              ),
+                            },
+                          }}
+                        />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <Paper
+                          variant="outlined"
+                          sx={{
+                            p: 1.25,
+                            height: '100%',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 1.25,
+                            bgcolor: siblingLookup?.eligibleForSiblingConcession ? '#F0FDF4' : '#F8FAFC',
+                            borderColor: siblingLookup?.eligibleForSiblingConcession ? 'success.main' : 'divider',
+                          }}
+                        >
+                          <DiscountOutlinedIcon
+                            color={siblingLookup?.eligibleForSiblingConcession ? 'success' : 'action'}
+                            fontSize="small"
+                          />
+                          <Box>
+                            <Typography variant="caption" fontWeight={700} display="block" color={siblingLookup?.eligibleForSiblingConcession ? 'success.dark' : 'text.primary'}>
+                              {siblingLookup?.eligibleForSiblingConcession
+                                ? `10% Tuition Concession Eligible (Child #${siblingLookup.nextChildRank})`
+                                : 'Sibling Tuition Concession Policy'}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              {siblingLookup?.eligibleForSiblingConcession
+                                ? `${siblingLookup.siblingCount} active sibling(s) found — 10% tuition fee discount applies automatically.`
+                                : '2nd and onward children automatically receive a 10% concession on monthly tuition fee.'}
+                            </Typography>
+                          </Box>
+                        </Paper>
+                      </Grid>
+                    </Grid>
+
+                    {siblingLookup?.matchedParent && (
+                      <Alert severity="success" sx={{ mb: 2, borderRadius: 0 }}>
+                        Existing Parent found: <strong>{siblingLookup.matchedParent.fullName}</strong> ({siblingLookup.matchedParent.primaryMobile}) — Parent Portal account auto-linked &amp; {siblingLookup.siblingCount} sibling(s) populated below.
+                      </Alert>
+                    )}
+
+                    <Grid container spacing={2}>
                       {form.siblingsAtSchool.map((sib, idx) => (
                         <Grid size={{ xs: 12, sm: 6 }} key={idx}>
                           <Paper variant="outlined" sx={{ p: 1.5, bgcolor: '#FAFCFF' }}>
                             <Typography variant="caption" color="text.secondary" fontWeight={700} display="block" sx={{ mb: 1 }}>
                               Sibling ({['i', 'ii', 'iii', 'iv'][idx]})
                             </Typography>
-                            <Stack direction="row" spacing={1}>
-                              <TextField
-                                size="small"
-                                label="Sibling Name"
-                                value={sib.name}
-                                onChange={(e) => updateSibling(idx, 'name', e.target.value)}
-                                fullWidth
-                              />
-                              <TextField
-                                size="small"
-                                label="Class"
-                                value={sib.className}
-                                onChange={(e) => updateSibling(idx, 'className', e.target.value)}
-                                sx={{ width: 130 }}
-                              />
-                            </Stack>
+                            <Grid container spacing={1.5}>
+                              <Grid size={{ xs: 12, sm: 6 }}>
+                                <TextField
+                                  size="small"
+                                  label="Sibling Name"
+                                  value={sib.name}
+                                  onChange={(e) => updateSibling(idx, 'name', e.target.value)}
+                                  fullWidth
+                                />
+                              </Grid>
+                              <Grid size={{ xs: 12, sm: 6 }}>
+                                <TextField
+                                  size="small"
+                                  label="Class"
+                                  value={sib.className}
+                                  onChange={(e) => updateSibling(idx, 'className', e.target.value)}
+                                  fullWidth
+                                />
+                              </Grid>
+                            </Grid>
                           </Paper>
                         </Grid>
                       ))}
@@ -715,12 +930,13 @@ export default function NewStudentAdmissionPage() {
                   {/* Father's Information */}
                   <Box>
                     <Chip label="FATHER'S INFORMATION (Items 10–15)" color="primary" size="small" sx={{ mb: 1.5 }} />
-                    <Grid container spacing={2.25}>
+                    <Grid container spacing={2}>
                       <Grid size={{ xs: 12, sm: 6 }}>
-                        <TextField label="10. Father's Full Name" value={form.fatherName} onChange={(e) => setField('fatherName', e.target.value)} required fullWidth />
+                        <TextField size="small" label="10. Father's Full Name" value={form.fatherName} onChange={(e) => setField('fatherName', e.target.value)} required fullWidth />
                       </Grid>
                       <Grid size={{ xs: 12, sm: 6 }}>
                         <TextField
+                          size="small"
                           label="11. Father's Mobile No."
                           placeholder="+92-300-1234567"
                           value={form.fatherMobile}
@@ -730,16 +946,17 @@ export default function NewStudentAdmissionPage() {
                           slotProps={{ input: { startAdornment: <InputAdornment position="start"><PhoneOutlinedIcon fontSize="small" color="action" /></InputAdornment> } }}
                         />
                       </Grid>
-                      <Grid size={{ xs: 12, sm: 4 }}>
-                        <TextField label="11b. Father's Qualification" placeholder="e.g. B.Sc, M.A, Matric" value={form.fatherQualification} onChange={(e) => setField('fatherQualification', e.target.value)} fullWidth />
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField size="small" label="12. Father's CNIC No." placeholder="42201-5551112-3" value={form.fatherCnic} onChange={(e) => setField('fatherCnic', e.target.value)} fullWidth />
                       </Grid>
-                      <Grid size={{ xs: 12, sm: 4 }}>
-                        <TextField label="12. Father's CNIC No." placeholder="34402-5551112-3" value={form.fatherCnic} onChange={(e) => setField('fatherCnic', e.target.value)} fullWidth />
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField size="small" label="11b. Father's Qualification" placeholder="e.g. B.Sc, M.A, Matric" value={form.fatherQualification} onChange={(e) => setField('fatherQualification', e.target.value)} fullWidth />
                       </Grid>
-                      <Grid size={{ xs: 12, sm: 4 }}>
+                      <Grid size={{ xs: 12, sm: 6 }}>
                         <TextField
+                          size="small"
                           label="13. Father's Occupation"
-                          placeholder="e.g. Pakistan Rangers, Govt Servant"
+                          placeholder="e.g. Govt Servant, Business, Engineer"
                           value={form.fatherOccupation}
                           onChange={(e) => setField('fatherOccupation', e.target.value)}
                           fullWidth
@@ -748,20 +965,18 @@ export default function NewStudentAdmissionPage() {
                       </Grid>
                       <Grid size={{ xs: 12, sm: 6 }}>
                         <TextField
+                          size="small"
                           label="14. Present Address"
-                          multiline
-                          rows={2}
                           value={form.address}
                           onChange={(e) => setField('address', e.target.value)}
                           fullWidth
-                          slotProps={{ input: { startAdornment: <InputAdornment position="start" sx={{ alignSelf: 'flex-start', mt: 1 }}><HomeOutlinedIcon fontSize="small" color="action" /></InputAdornment> } }}
+                          slotProps={{ input: { startAdornment: <InputAdornment position="start"><HomeOutlinedIcon fontSize="small" color="action" /></InputAdornment> } }}
                         />
                       </Grid>
                       <Grid size={{ xs: 12, sm: 6 }}>
                         <TextField
+                          size="small"
                           label="15. Permanent Address"
-                          multiline
-                          rows={2}
                           value={form.permanentAddress}
                           onChange={(e) => setField('permanentAddress', e.target.value)}
                           fullWidth
@@ -775,21 +990,21 @@ export default function NewStudentAdmissionPage() {
                   {/* Mother's Information */}
                   <Box>
                     <Chip label="MOTHER'S INFORMATION (Items 16–19)" color="secondary" size="small" sx={{ mb: 1.5 }} />
-                    <Grid container spacing={2.25}>
+                    <Grid container spacing={2}>
                       <Grid size={{ xs: 12, sm: 6 }}>
-                        <TextField label="16. Mother's Full Name" value={form.motherName} onChange={(e) => setField('motherName', e.target.value)} fullWidth />
+                        <TextField size="small" label="16. Mother's Full Name" value={form.motherName} onChange={(e) => setField('motherName', e.target.value)} fullWidth />
                       </Grid>
                       <Grid size={{ xs: 12, sm: 6 }}>
-                        <TextField label="17. Mother's Mobile No." placeholder="+92-300-0000000" value={form.motherMobile} onChange={(e) => setField('motherMobile', e.target.value)} fullWidth />
+                        <TextField size="small" label="17. Mother's Mobile No." placeholder="+92-300-0000000" value={form.motherMobile} onChange={(e) => setField('motherMobile', e.target.value)} fullWidth />
                       </Grid>
-                      <Grid size={{ xs: 12, sm: 4 }}>
-                        <TextField label="17b. Mother's Qualification" value={form.motherQualification} onChange={(e) => setField('motherQualification', e.target.value)} fullWidth />
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField size="small" label="18. Mother's CNIC No." placeholder="34402-5551112-4" value={form.motherCnic} onChange={(e) => setField('motherCnic', e.target.value)} fullWidth />
                       </Grid>
-                      <Grid size={{ xs: 12, sm: 4 }}>
-                        <TextField label="18. Mother's CNIC No." placeholder="34402-5551112-4" value={form.motherCnic} onChange={(e) => setField('motherCnic', e.target.value)} fullWidth />
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField size="small" label="17b. Mother's Qualification" value={form.motherQualification} onChange={(e) => setField('motherQualification', e.target.value)} fullWidth />
                       </Grid>
-                      <Grid size={{ xs: 12, sm: 4 }}>
-                        <TextField label="19. Mother's Occupation" placeholder="e.g. Housewife, Teacher, Doctor" value={form.motherOccupation} onChange={(e) => setField('motherOccupation', e.target.value)} fullWidth />
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField size="small" label="19. Mother's Occupation" placeholder="e.g. Housewife, Teacher, Doctor" value={form.motherOccupation} onChange={(e) => setField('motherOccupation', e.target.value)} fullWidth />
                       </Grid>
                     </Grid>
                   </Box>
@@ -808,7 +1023,7 @@ export default function NewStudentAdmissionPage() {
 
                     {form.parentMode === 'EXISTING' ? (
                       <Grid container spacing={2}>
-                        <Grid size={{ xs: 12, sm: 8 }}>
+                        <Grid size={{ xs: 12, sm: 6 }}>
                           <Autocomplete
                             options={parents}
                             getOptionLabel={(p) => `${p.fullName} — ${p.primaryMobile} (${p.email || 'No email'})`}
@@ -817,7 +1032,7 @@ export default function NewStudentAdmissionPage() {
                             renderInput={(params) => <TextField {...params} label="Search Existing Parent Account" size="small" fullWidth />}
                           />
                         </Grid>
-                        <Grid size={{ xs: 12, sm: 4 }}>
+                        <Grid size={{ xs: 12, sm: 6 }}>
                           <TextField select size="small" label="Relationship" value={form.parentRelationship} onChange={(e) => setField('parentRelationship', e.target.value)} fullWidth>
                             {RELATIONSHIPS.map((rel) => <MenuItem key={rel} value={rel}>{rel}</MenuItem>)}
                           </TextField>
@@ -827,6 +1042,7 @@ export default function NewStudentAdmissionPage() {
                       <Grid container spacing={2}>
                         <Grid size={{ xs: 12, sm: 6 }}>
                           <TextField
+                            size="small"
                             label="Parent Portal Email Address"
                             type="email"
                             value={form.guardianEmail}
@@ -838,6 +1054,7 @@ export default function NewStudentAdmissionPage() {
                         </Grid>
                         <Grid size={{ xs: 12, sm: 6 }}>
                           <TextField
+                            size="small"
                             label="Portal Password"
                             type="password"
                             value={form.guardianPassword}
@@ -856,14 +1073,14 @@ export default function NewStudentAdmissionPage() {
                       <ContactEmergencyOutlinedIcon color="warning" fontSize="small" />
                       <Typography variant="subtitle2" color="warning.dark">Emergency Contact</Typography>
                     </Stack>
-                    <Grid container spacing={1.5}>
-                      <Grid size={{ xs: 12, sm: 4 }}>
+                    <Grid container spacing={2}>
+                      <Grid size={{ xs: 12, sm: 6 }}>
                         <TextField size="small" label="Contact Name" value={form.emergencyContactName} onChange={(e) => setField('emergencyContactName', e.target.value)} fullWidth />
                       </Grid>
-                      <Grid size={{ xs: 12, sm: 4 }}>
+                      <Grid size={{ xs: 12, sm: 6 }}>
                         <TextField size="small" label="Contact Phone" value={form.emergencyContactPhone} onChange={(e) => setField('emergencyContactPhone', e.target.value)} fullWidth />
                       </Grid>
-                      <Grid size={{ xs: 12, sm: 4 }}>
+                      <Grid size={{ xs: 12, sm: 6 }}>
                         <TextField size="small" label="Relationship" value={form.emergencyContactRel} onChange={(e) => setField('emergencyContactRel', e.target.value)} fullWidth />
                       </Grid>
                     </Grid>
@@ -883,17 +1100,18 @@ export default function NewStudentAdmissionPage() {
                     </Typography>
                   </Box>
 
-                  <Grid container spacing={2.25}>
+                  <Grid container spacing={2}>
                     <Grid size={{ xs: 12, sm: 6 }}>
-                      <TextField select label="Academic Session" value={form.academicYearId} onChange={(e) => setField('academicYearId', e.target.value)} required fullWidth>
+                      <TextField size="small" select label="Academic Session" value={form.academicYearId} onChange={(e) => setField('academicYearId', e.target.value)} required fullWidth>
                         {years.map((y) => <MenuItem key={y.id} value={String(y.id)}>{y.name} {y.isActive ? '(Active)' : ''}</MenuItem>)}
                       </TextField>
                     </Grid>
                     <Grid size={{ xs: 12, sm: 6 }}>
-                      <TextField label="Admission Date" type="date" value={form.admissionDate} onChange={(e) => setField('admissionDate', e.target.value)} InputLabelProps={{ shrink: true }} required fullWidth />
+                      <TextField size="small" label="Admission Date" type="date" value={form.admissionDate} onChange={(e) => setField('admissionDate', e.target.value)} InputLabelProps={{ shrink: true }} required fullWidth />
                     </Grid>
                     <Grid size={{ xs: 12, sm: 6 }}>
                       <TextField
+                        size="small"
                         select
                         label="2. Class in Which Admission Sought"
                         value={form.classId}
@@ -910,6 +1128,7 @@ export default function NewStudentAdmissionPage() {
                     </Grid>
                     <Grid size={{ xs: 12, sm: 6 }}>
                       <TextField
+                        size="small"
                         select
                         label="Section"
                         value={form.sectionId}
@@ -925,7 +1144,7 @@ export default function NewStudentAdmissionPage() {
                       </TextField>
                     </Grid>
                     <Grid size={{ xs: 12, sm: 6 }}>
-                      <TextField select label="Student Fee Category / Quota" value={form.categoryId} onChange={(e) => setField('categoryId', e.target.value)} required fullWidth>
+                      <TextField size="small" select label="Student Fee Category / Quota" value={form.categoryId} onChange={(e) => setField('categoryId', e.target.value)} required fullWidth>
                         {categories.map((cat) => (
                           <MenuItem key={cat.id} value={String(cat.id)}>
                             {cat.name} ({cat.discountType === 'PERCENTAGE' ? `${Number(cat.discountValue)}% off` : `PKR ${Number(cat.discountValue)} off`})
@@ -934,7 +1153,7 @@ export default function NewStudentAdmissionPage() {
                       </TextField>
                     </Grid>
                     <Grid size={{ xs: 12, sm: 6 }}>
-                      <TextField label="4. Last Institute Attended" placeholder="Previous school / college name" value={form.previousSchool} onChange={(e) => setField('previousSchool', e.target.value)} fullWidth />
+                      <TextField size="small" label="4. Last Institute Attended" placeholder="Previous school / college name" value={form.previousSchool} onChange={(e) => setField('previousSchool', e.target.value)} fullWidth />
                     </Grid>
                   </Grid>
 
@@ -974,6 +1193,7 @@ export default function NewStudentAdmissionPage() {
                         <Grid container spacing={2}>
                           <Grid size={{ xs: 12, sm: 6 }}>
                             <TextField
+                              size="small"
                               label="21. Board (Matric / SSC Board)"
                               placeholder="e.g. BISE Gujranwala, FBISE, BISE Lahore"
                               value={form.matricBoard}
@@ -984,6 +1204,7 @@ export default function NewStudentAdmissionPage() {
                           </Grid>
                           <Grid size={{ xs: 12, sm: 6 }}>
                             <TextField
+                              size="small"
                               label="22. Matric Roll No."
                               placeholder="e.g. 542891"
                               value={form.matricRollNo}
@@ -994,6 +1215,7 @@ export default function NewStudentAdmissionPage() {
                           </Grid>
                           <Grid size={{ xs: 12, sm: 6 }}>
                             <TextField
+                              size="small"
                               label="23. Previous Passing Year"
                               placeholder="e.g. 2026"
                               value={form.matricPassingYear}
@@ -1003,6 +1225,7 @@ export default function NewStudentAdmissionPage() {
                           </Grid>
                           <Grid size={{ xs: 12, sm: 6 }}>
                             <TextField
+                              size="small"
                               label="24. Marks Obtained (e.g. 985 / 1100)"
                               placeholder="e.g. 985 / 1100"
                               value={form.matricMarksObtained}
@@ -1122,7 +1345,7 @@ export default function NewStudentAdmissionPage() {
                       &ldquo;I have read the prospectus of Rangers Public School &amp; College Mandi Bahauddin and hereby undertake that my son/daughter will conform to the rules and regulations at present in force or any made/promulgated hereafter by the authorities concerned and I also undertake that so long as my son/daughter is a student of RPS&amp;C he/she will do nothing inside or outside the school/college premises that will interfere with the administration and discipline of the school/college and that I/he/she will abide by the decision of Principal in case he/she is found guilty of indiscipline, defamation and disrespect to teaching staff and other anti-institutional activities.&rdquo;
                     </Typography>
                     <Grid container spacing={2} alignItems="center">
-                      <Grid size={{ xs: 12, sm: 7 }}>
+                      <Grid size={{ xs: 12, sm: 6 }}>
                         <FormControlLabel
                           control={
                             <Checkbox
@@ -1134,7 +1357,7 @@ export default function NewStudentAdmissionPage() {
                           label={<Typography variant="body2" fontWeight={700}>Parent / Guardian Undertaking Signed &amp; Accepted *</Typography>}
                         />
                       </Grid>
-                      <Grid size={{ xs: 12, sm: 5 }}>
+                      <Grid size={{ xs: 12, sm: 6 }}>
                         <TextField
                           label="Undertaking Date"
                           type="date"
@@ -1157,7 +1380,7 @@ export default function NewStudentAdmissionPage() {
                       </Typography>
                     </Stack>
                     <Grid container spacing={2}>
-                      <Grid size={{ xs: 12, sm: 4 }}>
+                      <Grid size={{ xs: 12, sm: 6 }}>
                         <TextField
                           size="small"
                           label="Fee Received Vide Receipt #"
@@ -1167,7 +1390,7 @@ export default function NewStudentAdmissionPage() {
                           fullWidth
                         />
                       </Grid>
-                      <Grid size={{ xs: 12, sm: 4 }}>
+                      <Grid size={{ xs: 12, sm: 6 }}>
                         <TextField
                           size="small"
                           label="Office Superintendent"
@@ -1176,7 +1399,7 @@ export default function NewStudentAdmissionPage() {
                           fullWidth
                         />
                       </Grid>
-                      <Grid size={{ xs: 12, sm: 4 }}>
+                      <Grid size={{ xs: 12, sm: 6 }}>
                         <TextField
                           size="small"
                           label="Principal Approval / Remarks"
@@ -1291,6 +1514,19 @@ export default function NewStudentAdmissionPage() {
                 <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Typography variant="caption" color="text.secondary">Fee Category</Typography>
                   <Typography variant="caption" fontWeight={600}>{selectedCategory?.name || '-'}</Typography>
+                </Box>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Typography variant="caption" color="text.secondary">Sibling Concession</Typography>
+                  <Chip
+                    size="small"
+                    color={siblingLookup?.eligibleForSiblingConcession ? 'success' : 'default'}
+                    label={
+                      siblingLookup?.eligibleForSiblingConcession
+                        ? `10% Tuition Off (Child #${siblingLookup.nextChildRank})`
+                        : '1st Child (Standard)'
+                    }
+                    sx={{ height: 20, fontSize: '0.68rem', borderRadius: 0 }}
+                  />
                 </Box>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Typography variant="caption" color="text.secondary">Documents Checked</Typography>

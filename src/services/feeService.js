@@ -33,6 +33,74 @@ export function calculateLateFee(grossAfterDiscount, dueDate, policy, asOfDate =
 }
 
 /**
+ * Determines a student's sibling rank (1 = 1st child, 2 = 2nd child, 3 = 3rd child, etc.)
+ * based on matching Parent link, Father CNIC, or Mother CNIC, ordered by admissionDate ASC, id ASC.
+ * 2nd and onward children automatically qualify for a 10% tuition fee concession.
+ */
+export async function getStudentSiblingRank(student) {
+  const cnicCandidates = new Set();
+  const addCnic = (raw) => {
+    if (!raw) return;
+    const trimmed = String(raw).trim();
+    const digits = trimmed.replace(/\D/g, '');
+    if (digits.length < 5) return;
+    cnicCandidates.add(trimmed);
+    cnicCandidates.add(digits);
+    if (digits.length === 13) {
+      cnicCandidates.add(`${digits.slice(0, 5)}-${digits.slice(5, 12)}-${digits.slice(12)}`);
+    }
+  };
+
+  addCnic(student.fatherCnic);
+  addCnic(student.motherCnic);
+
+  const parentLinks = await prisma.studentParent.findMany({
+    where: { studentId: student.id },
+    include: { parent: { select: { id: true, cnic: true } } },
+  });
+  const parentIds = parentLinks.map((pl) => pl.parentId);
+  for (const pl of parentLinks) {
+    addCnic(pl.parent?.cnic);
+  }
+
+  const orConditions = [];
+  if (parentIds.length > 0) {
+    orConditions.push({ parents: { some: { parentId: { in: parentIds } } } });
+  }
+  const cnicList = Array.from(cnicCandidates);
+  if (cnicList.length > 0) {
+    orConditions.push({ fatherCnic: { in: cnicList } });
+    orConditions.push({ motherCnic: { in: cnicList } });
+    orConditions.push({ parents: { some: { parent: { cnic: { in: cnicList } } } } });
+  }
+
+  if (orConditions.length === 0) {
+    return { rank: 1, totalSiblings: 1, eligible: false, concessionPercent: 0 };
+  }
+
+  const familyStudents = await prisma.student.findMany({
+    where: {
+      deletedAt: null,
+      admissionStatus: 'ACTIVE',
+      OR: orConditions,
+    },
+    orderBy: [{ admissionDate: 'asc' }, { id: 'asc' }],
+    select: { id: true },
+  });
+
+  const idx = familyStudents.findIndex((s) => s.id === student.id);
+  const rank = idx >= 0 ? idx + 1 : 1;
+  const eligible = rank >= 2;
+
+  return {
+    rank,
+    totalSiblings: familyStudents.length,
+    eligible,
+    concessionPercent: eligible ? 10 : 0,
+  };
+}
+
+/**
  * Computes itemized fee breakdown for a single student for a billing month.
  */
 export async function computeStudentVoucherBreakdown({
@@ -40,9 +108,12 @@ export async function computeStudentVoucherBreakdown({
   academicYearId,
   feeStructure = null,
 }) {
-  // 1. Resolve Fee Structure (student assignment -> category+class -> general class)
+  // 1. Resolve Fee Structure (student assignment -> class+category -> class default), preferring the student's campus
   let structure = feeStructure;
   let customAdjustment = 0;
+  const campusCondition = student.campusId
+    ? { OR: [{ campusId: student.campusId }, { campusId: null }] }
+    : {};
 
   const assignment = await prisma.studentFeeAssignment.findUnique({
     where: { studentId_academicYearId: { studentId: student.id, academicYearId: Number(academicYearId) } },
@@ -63,7 +134,9 @@ export async function computeStudentVoucherBreakdown({
         classId: student.classId,
         categoryId: student.categoryId,
         status: 'ACTIVE',
+        ...campusCondition,
       },
+      orderBy: [{ campusId: 'desc' }, { id: 'desc' }],
       include: { items: { include: { feeHead: true } } },
     });
   }
@@ -75,7 +148,9 @@ export async function computeStudentVoucherBreakdown({
         classId: student.classId,
         categoryId: null,
         status: 'ACTIVE',
+        ...campusCondition,
       },
+      orderBy: [{ campusId: 'desc' }, { id: 'desc' }],
       include: { items: { include: { feeHead: true } } },
     });
   }
@@ -84,25 +159,41 @@ export async function computeStudentVoucherBreakdown({
     return null;
   }
 
-  // 2. Category discount (applies once to TUITION or proportionally; prevents duplicate discounts)
+  // When the structure is already priced specifically for the student's category,
+  // category-based discounts must NOT be applied again (prevents double concession).
+  const isCategoryPriced = Boolean(structure.categoryId && structure.categoryId === student.categoryId);
+
+  // 2. Category discount + Automatic 10% Sibling Tuition Concession (2nd and onward child)
   const category = student.category;
-  const feeDiscounts = await prisma.feeDiscount.findMany({
-    where: {
-      status: 'ACTIVE',
-      OR: [{ categoryId: student.categoryId }, { categoryId: null }],
-    },
-  });
+  const [allFeeDiscounts, siblingInfo] = await Promise.all([
+    prisma.feeDiscount.findMany({
+      where: {
+        status: 'ACTIVE',
+        OR: [{ categoryId: student.categoryId }, { categoryId: null }],
+      },
+    }),
+    getStudentSiblingRank(student),
+  ]);
+  const feeDiscounts = isCategoryPriced
+    ? allFeeDiscounts.filter((d) => d.categoryId !== student.categoryId)
+    : allFeeDiscounts;
 
   const items = [];
   let grossAmount = 0;
   let discountAmount = 0;
   let categoryDiscountApplied = false;
+  let siblingConcessionApplied = false;
+  const isSiblingCategory = Boolean(category?.name?.toLowerCase().includes('sibling'));
 
   for (const item of structure.items) {
     const baseAmt = Number(item.amount || 0);
     grossAmount = addMoney(grossAmount, baseAmt);
 
     let itemDiscount = 0;
+    let itemDescription = item.feeHead?.name || 'School Fee';
+    const isTuitionHead =
+      item.feeHead?.feeType === 'TUITION' ||
+      String(item.feeHead?.name || '').toLowerCase().includes('tuition');
 
     // Check explicit fee-head discount first
     const headDiscount = feeDiscounts.find(
@@ -118,11 +209,12 @@ export async function computeStudentVoucherBreakdown({
         itemDiscount = Math.min(itemDiscount, Number(headDiscount.maxDiscount));
       }
     } else if (
+      !isCategoryPriced &&
       !categoryDiscountApplied &&
       category &&
       category.status === 'ACTIVE' &&
       Number(category.discountValue) > 0 &&
-      (item.feeHead?.feeType === 'TUITION' || structure.items.length === 1)
+      (isTuitionHead || structure.items.length === 1)
     ) {
       itemDiscount =
         category.discountType === 'PERCENTAGE'
@@ -131,13 +223,26 @@ export async function computeStudentVoucherBreakdown({
       categoryDiscountApplied = true;
     }
 
+    // Automatic 10% Tuition Fee Concession for 2nd and onward children
+    if (siblingInfo.eligible && isTuitionHead && !siblingConcessionApplied) {
+      const siblingDisc = pctMoney(baseAmt, siblingInfo.concessionPercent);
+      if (isSiblingCategory && itemDiscount >= siblingDisc) {
+        // Already covered by Sibling Discount category — avoid duplicate sibling discount
+        itemDescription = `${itemDescription} (Sibling Concession · Child #${siblingInfo.rank})`;
+      } else {
+        itemDiscount = addMoney(itemDiscount, siblingDisc);
+        itemDescription = `${itemDescription} (10% Sibling Concession · Child #${siblingInfo.rank})`;
+      }
+      siblingConcessionApplied = true;
+    }
+
     itemDiscount = Math.min(clampMoney(itemDiscount, 0), baseAmt);
     const netAmount = subMoney(baseAmt, itemDiscount);
     discountAmount = addMoney(discountAmount, itemDiscount);
 
     items.push({
       feeHeadId: item.feeHeadId,
-      description: item.feeHead?.name || 'School Fee',
+      description: itemDescription,
       amount: baseAmt,
       discount: itemDiscount,
       netAmount,
@@ -180,6 +285,11 @@ export async function computeStudentVoucherBreakdown({
     className: student.class?.name || '',
     sectionName: student.section?.name || '',
     categoryName: category?.name || 'Regular',
+    feeStructureId: structure.id,
+    feeStructureName: structure.name,
+    isCategoryPriced,
+    siblingRank: siblingInfo.rank,
+    siblingConcessionApplied,
     grossAmount,
     discountAmount,
     previousArrears,

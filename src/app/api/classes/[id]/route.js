@@ -1,6 +1,6 @@
 import prisma from '@/lib/prisma';
 import { requireAuth, ADMIN_ROLES } from '@/lib/permissions';
-import { ok, badRequest, notFound, serverError, logAudit } from '@/lib/helpers';
+import { ok, badRequest, conflict, notFound, serverError, logAudit } from '@/lib/helpers';
 
 export async function PUT(request, { params }) {
   try {
@@ -13,6 +13,26 @@ export async function PUT(request, { params }) {
     if (!existing) return notFound('Class not found');
 
     const body = await request.json();
+
+    // Enforce single-class rule for Class Incharge
+    if (body.classInchargeId !== undefined && body.classInchargeId) {
+      const targetInchargeId = Number(body.classInchargeId);
+      const targetYearId = body.academicYearId ? Number(body.academicYearId) : existing.academicYearId;
+      const existingIncharge = await prisma.class.findFirst({
+        where: {
+          id: { not: classId },
+          classInchargeId: targetInchargeId,
+          academicYearId: targetYearId,
+        },
+        include: { classIncharge: { select: { fullName: true } } },
+      });
+      if (existingIncharge) {
+        return conflict(
+          `${existingIncharge.classIncharge?.fullName || 'This teacher'} is already assigned as Class Incharge of "${existingIncharge.name}". A Class Incharge can only manage a single class.`
+        );
+      }
+    }
+
     const updated = await prisma.class.update({
       where: { id: classId },
       data: {
@@ -21,7 +41,13 @@ export async function PUT(request, { params }) {
         ...(body.description !== undefined ? { description: body.description } : {}),
         ...(body.maxCapacity ? { maxCapacity: Number(body.maxCapacity) } : {}),
         ...(body.displayOrder !== undefined ? { displayOrder: Number(body.displayOrder) } : {}),
+        ...(body.sectionHeadId !== undefined ? { sectionHeadId: body.sectionHeadId ? Number(body.sectionHeadId) : null } : {}),
+        ...(body.classInchargeId !== undefined ? { classInchargeId: body.classInchargeId ? Number(body.classInchargeId) : null } : {}),
         ...(body.status ? { status: body.status } : {}),
+      },
+      include: {
+        sectionHead: { select: { id: true, code: true, title: true, fullName: true } },
+        classIncharge: { select: { id: true, teacherCode: true, fullName: true, mobile: true } },
       },
     });
 

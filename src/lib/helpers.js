@@ -171,6 +171,18 @@ export async function logActivity({ userId = null, title, description = null, ca
   }
 }
 
+export function toNumber(val, fallback = 0) {
+  const num = Number(val ?? fallback);
+  return Number.isFinite(num) ? num : fallback;
+}
+
+export function parseZodError(error) {
+  if (!error?.issues || error.issues.length === 0) return 'Validation failed.';
+  return error.issues
+    .map((issue) => (issue.path?.length ? `${issue.path.join('.')}: ${issue.message}` : issue.message))
+    .join('; ');
+}
+
 export async function getActiveAcademicYear() {
   const active = await prisma.academicYear.findFirst({ where: { isActive: true } });
   if (active) return active;

@@ -128,6 +128,13 @@ export async function getAuthUser(request = null) {
                 },
               },
             },
+            campus: {
+              include: {
+                headOffice: {
+                  select: { id: true, name: true, code: true },
+                },
+              },
+            },
             teacher: true,
             parent: {
               include: {
@@ -169,6 +176,21 @@ export async function getAuthUser(request = null) {
       role: user.role.name,
       roleDisplayName: user.role.displayName,
       roleId: user.roleId,
+      campusId: user.campusId || null,
+      campus: user.campus
+        ? {
+            id: user.campus.id,
+            name: user.campus.name,
+            code: user.campus.code,
+            campusType: user.campus.campusType,
+            city: user.campus.city,
+            headOffice: user.campus.headOffice || null,
+          }
+        : null,
+      isHeadOffice:
+        user.role.name === 'SUPER_ADMIN' ||
+        user.role.name === 'HEAD_OFFICE_ADMIN' ||
+        (user.role.name === 'SCHOOL_ADMIN' && !user.campusId),
       permissions,
       teacher: user.teacher || null,
       parent: user.parent || null,

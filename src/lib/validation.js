@@ -46,6 +46,8 @@ export const classSchema = z.object({
   maxCapacity: z.coerce.number().int().min(1).max(1000).default(120),
   displayOrder: z.coerce.number().int().min(0).default(0),
   academicYearId: z.coerce.number().int().positive(),
+  sectionHeadId: z.coerce.number().int().positive().optional().or(z.literal('')).nullable(),
+  classInchargeId: z.coerce.number().int().positive().optional().or(z.literal('')).nullable(),
   status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
 });
 

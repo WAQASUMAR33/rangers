@@ -1,14 +1,16 @@
 import prisma from '@/lib/prisma';
 import { requireAuth, ADMIN_ROLES } from '@/lib/permissions';
+import { resolveCampusScope, resolveWriteCampusId } from '@/lib/campus';
 import { hashPassword } from '@/lib/auth';
 import { ok, created, badRequest, serverError, logAudit } from '@/lib/helpers';
 import { validateBody, teacherSchema } from '@/lib/validation';
 
 export async function GET(request) {
   try {
-    const { error } = await requireAuth(request, { roles: ADMIN_ROLES });
+    const { user, error } = await requireAuth(request, { roles: ADMIN_ROLES });
     if (error) return error;
 
+    const scope = await resolveCampusScope(request, user);
     const { searchParams } = new URL(request.url);
     const search = searchParams.get('search') || '';
     const status = searchParams.get('status') || '';
@@ -16,6 +18,7 @@ export async function GET(request) {
     const teachers = await prisma.teacher.findMany({
       where: {
         deletedAt: null,
+        ...scope.whereCampus,
         ...(status ? { status } : {}),
         ...(search
           ? {
@@ -29,6 +32,7 @@ export async function GET(request) {
           : {}),
       },
       include: {
+        campus: { select: { id: true, name: true, code: true } },
         user: { select: { id: true, email: true, isActive: true, lastLoginAt: true } },
         assignments: {
           include: {
@@ -65,6 +69,7 @@ export async function POST(request) {
     const count = await prisma.teacher.count();
     const teacherCode = `TCH-${String(count + 1).padStart(3, '0')}-${Date.now().toString().slice(-3)}`;
     const passwordHash = await hashPassword(data.password || 'Teacher@12345');
+    const effectiveCampusId = await resolveWriteCampusId(request, user, body.campusId);
 
     const teacher = await prisma.$transaction(async (tx) => {
       const u = await tx.user.create({
@@ -74,6 +79,7 @@ export async function POST(request) {
           fullName: data.fullName,
           phone: data.mobile,
           roleId: teacherRole.id,
+          campusId: effectiveCampusId,
           isActive: data.status !== 'INACTIVE',
         },
       });
@@ -81,6 +87,7 @@ export async function POST(request) {
         data: {
           teacherCode,
           userId: u.id,
+          campusId: effectiveCampusId,
           fullName: data.fullName,
           email: data.email.toLowerCase(),
           mobile: data.mobile,

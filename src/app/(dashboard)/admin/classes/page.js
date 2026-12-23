@@ -30,13 +30,14 @@ export default function ClassesPage() {
   const [classes, setClasses] = useState([]);
   const [years, setYears] = useState([]);
   const [teachers, setTeachers] = useState([]);
+  const [sectionHeads, setSectionHeads] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState({ open: false, message: '', severity: 'success' });
 
   const [classDialog, setClassDialog] = useState(false);
   const [editingClass, setEditingClass] = useState(null);
-  const [classForm, setClassForm] = useState({ name: '', code: '', maxCapacity: 80, academicYearId: '', status: 'ACTIVE' });
+  const [classForm, setClassForm] = useState({ name: '', code: '', maxCapacity: 80, academicYearId: '', sectionHeadId: '', classInchargeId: '', status: 'ACTIVE' });
 
   const [sectionDialog, setSectionDialog] = useState(false);
   const [editingSection, setEditingSection] = useState(null);
@@ -49,15 +50,17 @@ export default function ClassesPage() {
 
   const loadAll = useCallback(async () => {
     setLoading(true);
-    const [cRes, yRes, tRes] = await Promise.all([
+    const [cRes, yRes, tRes, shRes] = await Promise.all([
       fetch('/api/classes', { credentials: 'include' }),
       fetch('/api/academic-years', { credentials: 'include' }),
       fetch('/api/teachers', { credentials: 'include' }),
+      fetch('/api/section-heads?status=ACTIVE', { credentials: 'include' }),
     ]);
-    const [cJson, yJson, tJson] = await Promise.all([cRes.json(), yRes.json(), tRes.json()]);
+    const [cJson, yJson, tJson, shJson] = await Promise.all([cRes.json(), yRes.json(), tRes.json(), shRes.json()]);
     setClasses(cJson.data || []);
     setYears(yJson.data || []);
     setTeachers(tJson.data || []);
+    setSectionHeads(shJson.data || []);
     setLoading(false);
   }, []);
 
@@ -69,14 +72,34 @@ export default function ClassesPage() {
 
   const openCreateClass = () => {
     setEditingClass(null);
-    setClassForm({ name: '', code: '', maxCapacity: 80, academicYearId: activeYearId, status: 'ACTIVE' });
+    setClassForm({ name: '', code: '', maxCapacity: 80, academicYearId: activeYearId, sectionHeadId: '', classInchargeId: '', status: 'ACTIVE' });
     setClassDialog(true);
   };
   const openEditClass = (cls) => {
     setEditingClass(cls);
-    setClassForm({ name: cls.name, code: cls.code, maxCapacity: cls.maxCapacity, academicYearId: cls.academicYearId, status: cls.status });
+    setClassForm({
+      name: cls.name,
+      code: cls.code,
+      maxCapacity: cls.maxCapacity,
+      academicYearId: cls.academicYearId,
+      sectionHeadId: cls.sectionHeadId || '',
+      classInchargeId: cls.classInchargeId || '',
+      status: cls.status,
+    });
     setClassDialog(true);
   };
+
+  // Map teacherId -> class name for the selected academic year (enforces 1-class-per-incharge in the dropdown)
+  const inchargeClassMap = {};
+  for (const c of classes) {
+    if (
+      c.classInchargeId &&
+      String(c.academicYearId) === String(classForm.academicYearId || activeYearId) &&
+      (!editingClass || c.id !== editingClass.id)
+    ) {
+      inchargeClassMap[String(c.classInchargeId)] = c.name;
+    }
+  }
 
   const openCreateSection = (defaultClassId = '') => {
     setEditingSection(null);
@@ -180,9 +203,33 @@ export default function ClassesPage() {
                     </Stack>
                   </Stack>
 
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 0.75 }}>
                     Strength: <strong>{cls._count?.students || 0}</strong> / {cls.maxCapacity} · Session: {cls.academicYear?.name}
                   </Typography>
+                  <Stack spacing={0.6} sx={{ mb: 1.5 }}>
+                    <Chip
+                      size="small"
+                      variant={cls.sectionHead ? 'filled' : 'outlined'}
+                      color={cls.sectionHead ? 'secondary' : 'default'}
+                      label={
+                        cls.sectionHead
+                          ? `Section Head: ${cls.sectionHead.title} (${cls.sectionHead.fullName})`
+                          : 'Section Head: Unassigned'
+                      }
+                      sx={{ borderRadius: 0, fontWeight: 600, fontSize: '0.72rem', alignSelf: 'flex-start' }}
+                    />
+                    <Chip
+                      size="small"
+                      variant={cls.classIncharge ? 'filled' : 'outlined'}
+                      color={cls.classIncharge ? 'primary' : 'default'}
+                      label={
+                        cls.classIncharge
+                          ? `Class Incharge: ${cls.classIncharge.fullName} (${cls.classIncharge.teacherCode})`
+                          : 'Class Incharge: Unassigned'
+                      }
+                      sx={{ borderRadius: 0, fontWeight: 600, fontSize: '0.72rem', alignSelf: 'flex-start' }}
+                    />
+                  </Stack>
                   <Divider sx={{ my: 1.25 }} />
 
                   <Typography variant="caption" color="text.secondary" fontWeight={700}>
@@ -258,6 +305,39 @@ export default function ClassesPage() {
           <TextField label="Max Capacity" type="number" value={classForm.maxCapacity} onChange={(e) => setClassForm({ ...classForm, maxCapacity: e.target.value })} required fullWidth />
           <TextField select label="Academic Year" value={classForm.academicYearId} onChange={(e) => setClassForm({ ...classForm, academicYearId: e.target.value })} required fullWidth>
             {years.map((y) => <MenuItem key={y.id} value={y.id}>{y.name}</MenuItem>)}
+          </TextField>
+          <TextField
+            select
+            label="Section Head (Can oversee multiple classes)"
+            value={classForm.sectionHeadId}
+            onChange={(e) => setClassForm({ ...classForm, sectionHeadId: e.target.value })}
+            fullWidth
+            helperText="A Section Head can be assigned to many classes"
+          >
+            <MenuItem value="">Unassigned</MenuItem>
+            {sectionHeads.map((sh) => (
+              <MenuItem key={sh.id} value={sh.id}>
+                {sh.title} — {sh.fullName} ({sh.code})
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            select
+            label="Class Incharge (Single class only)"
+            value={classForm.classInchargeId}
+            onChange={(e) => setClassForm({ ...classForm, classInchargeId: e.target.value })}
+            fullWidth
+            helperText="Each Class Incharge can only be assigned to one class per academic session"
+          >
+            <MenuItem value="">Unassigned</MenuItem>
+            {teachers.map((t) => {
+              const takenBy = inchargeClassMap[String(t.id)];
+              return (
+                <MenuItem key={t.id} value={t.id} disabled={Boolean(takenBy)}>
+                  {t.fullName} ({t.teacherCode}){takenBy ? ` — Already Incharge of ${takenBy}` : ''}
+                </MenuItem>
+              );
+            })}
           </TextField>
           {editingClass && (
             <TextField select label="Status" value={classForm.status} onChange={(e) => setClassForm({ ...classForm, status: e.target.value })} fullWidth>
