@@ -17,7 +17,6 @@ import {
   Divider,
   Chip,
   Paper,
-  Grid2 as Grid,
 } from '@mui/material';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
@@ -127,38 +126,39 @@ export default function LoginPage() {
   };
 
   return (
-    <Grid container sx={{ minHeight: '100vh', bgcolor: 'background.default' }}>
-      {/* Left Campus Image Panel */}
-      <Grid
-        size={{ xs: 12, md: 6 }}
+    <Box
+      sx={{
+        minHeight: '100vh',
+        width: '100%',
+        position: 'relative',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        p: { xs: 2, sm: 4 },
+        backgroundImage: 'url(/assets/login-campus.jpg)',
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundRepeat: 'no-repeat',
+        '&::before': {
+          content: '""',
+          position: 'absolute',
+          inset: 0,
+          bgcolor: 'rgba(15, 41, 74, 0.42)',
+        },
+      }}
+    >
+      <Card
         sx={{
-          display: { xs: 'none', md: 'block' },
           position: 'relative',
-          minHeight: '100vh',
-          overflow: 'hidden',
-          bgcolor: 'primary.main',
+          zIndex: 1,
+          width: '100%',
+          maxWidth: 480,
+          boxShadow: '0 20px 50px rgba(0, 0, 0, 0.35)',
+          borderRadius: 0,
+          bgcolor: 'rgba(255, 255, 255, 0.96)',
         }}
       >
-        <Box
-          component="img"
-          src="/assets/login-campus.jpg"
-          alt="Rangers Public School & College Campus"
-          sx={{
-            width: '100%',
-            height: '100%',
-            objectFit: 'cover',
-            display: 'block',
-          }}
-        />
-      </Grid>
-
-      {/* Right Sign-In Form */}
-      <Grid
-        size={{ xs: 12, md: 6 }}
-        sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', p: { xs: 2.5, sm: 4 } }}
-      >
-        <Card sx={{ width: '100%', maxWidth: 500, boxShadow: 4, borderRadius: 0 }}>
-          <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
+        <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
             <Box sx={{ mb: 2.5 }}>
               <Typography variant="h4" color="text.primary" gutterBottom>
                 Welcome back
@@ -302,7 +302,6 @@ export default function LoginPage() {
             </Typography>
           </CardContent>
         </Card>
-      </Grid>
-    </Grid>
+    </Box>
   );
 }
