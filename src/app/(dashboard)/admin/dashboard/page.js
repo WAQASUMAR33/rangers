@@ -115,34 +115,50 @@ export default function AdminDashboardPage() {
         }}
       >
         <CardContent sx={{ p: { xs: 2.5, sm: 3 } }}>
-          <Box>
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 1.25 }}>
-              <Chip
-                label={`Active Session · ${data?.activeAcademicYear?.name || 'Current'}`}
-                size="small"
-                sx={{ bgcolor: 'rgba(255,255,255,0.14)', color: '#fff', fontWeight: 600 }}
-              />
-              <Chip
-                icon={
-                  activeCampus ? (
-                    <ApartmentOutlinedIcon sx={{ color: '#fff !important', fontSize: 15 }} />
-                  ) : (
-                    <CorporateFareOutlinedIcon sx={{ color: '#fff !important', fontSize: 15 }} />
-                  )
-                }
-                label={activeCampus ? `Campus · ${activeCampus.code} — ${activeCampus.name}` : 'Head Office · All Campuses'}
-                size="small"
-                sx={{ bgcolor: 'rgba(15, 118, 110, 0.45)', color: '#fff', fontWeight: 700 }}
-              />
-            </Stack>
-            <Typography variant="h5" sx={{ color: '#fff', fontWeight: 800, mb: 0.5 }}>
-              {activeCampus ? `${activeCampus.name} Overview` : 'Rangers School Executive Overview'}
-            </Typography>
-            <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.78)' }}>
-              Monitoring {kpis.activeStudents} active students across {kpis.totalClasses} classes and {kpis.totalTeachers} faculty members
-              {campusBreakdown.length > 0 ? ` across ${campusBreakdown.length} campuses.` : '.'}
-            </Typography>
-          </Box>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5} alignItems={{ xs: 'flex-start', sm: 'center' }}>
+            <Box
+              component="img"
+              src="/logos/rangers-logo.png"
+              alt="Rangers Public School & College Logo"
+              sx={{
+                width: 72,
+                height: 72,
+                objectFit: 'contain',
+                bgcolor: '#FFFFFF',
+                p: 0.5,
+                flexShrink: 0,
+                boxShadow: '0 4px 12px rgba(0,0,0,0.22)',
+              }}
+            />
+            <Box>
+              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 1.25 }}>
+                <Chip
+                  label={`Active Session · ${data?.activeAcademicYear?.name || 'Current'}`}
+                  size="small"
+                  sx={{ bgcolor: 'rgba(255,255,255,0.14)', color: '#fff', fontWeight: 600 }}
+                />
+                <Chip
+                  icon={
+                    activeCampus ? (
+                      <ApartmentOutlinedIcon sx={{ color: '#fff !important', fontSize: 15 }} />
+                    ) : (
+                      <CorporateFareOutlinedIcon sx={{ color: '#fff !important', fontSize: 15 }} />
+                    )
+                  }
+                  label={activeCampus ? `Campus · ${activeCampus.code} — ${activeCampus.name}` : 'Head Office · All Campuses'}
+                  size="small"
+                  sx={{ bgcolor: 'rgba(15, 118, 110, 0.45)', color: '#fff', fontWeight: 700 }}
+                />
+              </Stack>
+              <Typography variant="h5" sx={{ color: '#fff', fontWeight: 800, mb: 0.5 }}>
+                {activeCampus ? `${activeCampus.name} Overview` : 'Rangers School Executive Overview'}
+              </Typography>
+              <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.78)' }}>
+                Monitoring {kpis.activeStudents} active students across {kpis.totalClasses} classes and {kpis.totalTeachers} faculty members
+                {campusBreakdown.length > 0 ? ` across ${campusBreakdown.length} campuses.` : '.'}
+              </Typography>
+            </Box>
+          </Stack>
         </CardContent>
       </Card>
 

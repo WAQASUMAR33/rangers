@@ -10,8 +10,13 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata = {
-  title: 'Rangers School – School Management Ecosystem',
-  description: 'Complete Full-Stack School Management Software developed by RAPIDTECHPRO for Rangers School.',
+  title: 'Rangers Public School & College – Management Ecosystem',
+  description: 'Complete Full-Stack School Management Software developed by RAPIDTECHPRO for Rangers Public School & College.',
+  icons: {
+    icon: '/logos/rangers-logo.png',
+    shortcut: '/logos/rangers-logo.png',
+    apple: '/logos/rangers-logo.png',
+  },
 };
 
 export default function RootLayout({ children }) {

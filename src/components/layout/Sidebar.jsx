@@ -344,19 +344,20 @@ export default function Sidebar({
         }}
       >
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.4, minWidth: 0 }}>
-          <Avatar
+          <Box
+            component="img"
+            src="/logos/rangers-logo.png"
+            alt="Rangers Public School & College Logo"
             sx={{
-              bgcolor: 'secondary.main',
-              width: 36,
-              height: 36,
-              fontWeight: 700,
-              fontSize: '0.92rem',
+              width: 38,
+              height: 38,
+              objectFit: 'contain',
+              bgcolor: '#FFFFFF',
+              p: 0.25,
               flexShrink: 0,
               boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
             }}
-          >
-            RS
-          </Avatar>
+          />
           {!isMini && (
             <Box sx={{ minWidth: 0 }}>
               <Typography variant="subtitle1" noWrap sx={{ color: '#fff', fontWeight: 700, lineHeight: 1.2 }}>

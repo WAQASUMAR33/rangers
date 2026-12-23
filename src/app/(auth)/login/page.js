@@ -155,18 +155,29 @@ export default function LoginPage() {
           maxWidth: 480,
           boxShadow: '0 20px 50px rgba(0, 0, 0, 0.35)',
           borderRadius: 0,
-          bgcolor: 'rgba(255, 255, 255, 0.96)',
+          bgcolor: 'rgba(255, 255, 255, 0.78)',
+          backdropFilter: 'blur(12px)',
+          WebkitBackdropFilter: 'blur(12px)',
+          border: '1px solid rgba(255, 255, 255, 0.5)',
         }}
       >
         <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
-            <Box sx={{ mb: 2.5 }}>
-              <Typography variant="h4" color="text.primary" gutterBottom>
-                Welcome back
+          <Stack direction="row" alignItems="center" spacing={1.75} sx={{ mb: 2.5 }}>
+            <Box
+              component="img"
+              src="/logos/rangers-logo.png"
+              alt="Rangers Public School & College Logo"
+              sx={{ width: 58, height: 58, objectFit: 'contain', flexShrink: 0 }}
+            />
+            <Box>
+              <Typography variant="h4" color="text.primary" sx={{ lineHeight: 1.15 }}>
+                Login
               </Typography>
               <Typography variant="body2" color="text.secondary">
-                Sign in with your school administrator, teacher, or parent credentials
+                Rangers Public School &amp; College
               </Typography>
             </Box>
+          </Stack>
 
             {error && (
               <Alert severity="error" sx={{ mb: 2.5, borderRadius: 0 }}>
