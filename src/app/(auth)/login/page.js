@@ -12,7 +12,6 @@ import {
   Button,
   Alert,
   Stack,
-  Avatar,
   InputAdornment,
   IconButton,
   Divider,
@@ -22,10 +21,6 @@ import {
 } from '@mui/material';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
-import SchoolIcon from '@mui/icons-material/School';
-import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined';
-import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
-import PhoneAndroidOutlinedIcon from '@mui/icons-material/PhoneAndroidOutlined';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
 import FamilyRestroomOutlinedIcon from '@mui/icons-material/FamilyRestroomOutlined';
@@ -133,63 +128,28 @@ export default function LoginPage() {
 
   return (
     <Grid container sx={{ minHeight: '100vh', bgcolor: 'background.default' }}>
-      {/* Left Institutional Showcase Panel */}
+      {/* Left Campus Image Panel */}
       <Grid
         size={{ xs: 12, md: 6 }}
         sx={{
-          display: { xs: 'none', md: 'flex' },
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          p: 6,
-          bgcolor: 'primary.main',
-          color: '#FFFFFF',
+          display: { xs: 'none', md: 'block' },
           position: 'relative',
+          minHeight: '100vh',
           overflow: 'hidden',
+          bgcolor: 'primary.main',
         }}
       >
-        <Stack direction="row" alignItems="center" spacing={1.5}>
-          <Avatar sx={{ width: 44, height: 44, bgcolor: 'secondary.main', fontWeight: 800 }}>
-            <SchoolIcon />
-          </Avatar>
-          <Box>
-            <Typography variant="h6" sx={{ color: '#fff', lineHeight: 1.2 }}>
-              Rangers Public School & College
-            </Typography>
-            <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.72)' }}>
-              Integrated School Management Ecosystem
-            </Typography>
-          </Box>
-        </Stack>
-
-        <Box sx={{ maxWidth: 460 }}>
-          <Typography variant="h3" sx={{ fontWeight: 800, fontSize: '2.15rem', lineHeight: 1.2, mb: 2, letterSpacing: '-0.02em' }}>
-            One Unified Platform for Administration, Faculty & Parents
-          </Typography>
-          <Typography variant="body1" sx={{ color: 'rgba(255,255,255,0.8)', mb: 4 }}>
-            Real-time student attendance, automated fee vouchers with 3-part PDF printing, online fee payments, digital report cards, and instant parent notifications.
-          </Typography>
-
-          <Stack spacing={2}>
-            {[
-              { icon: <VerifiedUserOutlinedIcon fontSize="small" />, text: 'Role-Based Access for Admins, Teachers & Parents' },
-              { icon: <ReceiptLongOutlinedIcon fontSize="small" />, text: 'Automated Fee Engine, 3-Part Vouchers & Online Payments' },
-              { icon: <PhoneAndroidOutlinedIcon fontSize="small" />, text: 'Synchronized Web Portals & Parent Android Mobile App' },
-            ].map((item, idx) => (
-              <Stack key={idx} direction="row" spacing={1.5} alignItems="center">
-                <Box sx={{ width: 34, height: 34, borderRadius: 0, bgcolor: 'rgba(255,255,255,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  {item.icon}
-                </Box>
-                <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.9)', fontWeight: 500 }}>
-                  {item.text}
-                </Typography>
-              </Stack>
-            ))}
-          </Stack>
-        </Box>
-
-        <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.6)' }}>
-          © {new Date().getFullYear()} Rangers School · Engineered by RAPIDTECHPRO
-        </Typography>
+        <Box
+          component="img"
+          src="/assets/login-campus.jpg"
+          alt="Rangers Public School & College Campus"
+          sx={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            display: 'block',
+          }}
+        />
       </Grid>
 
       {/* Right Sign-In Form */}
