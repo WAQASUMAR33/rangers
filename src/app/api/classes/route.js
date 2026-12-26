@@ -21,6 +21,14 @@ export async function GET(request) {
       orderBy: [{ displayOrder: 'asc' }, { name: 'asc' }],
       include: {
         campus: { select: { id: true, name: true, code: true } },
+        wing: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            vp: { select: { id: true, teacherCode: true, fullName: true } },
+          },
+        },
         sectionHead: { select: { id: true, code: true, title: true, fullName: true, phone: true } },
         classIncharge: { select: { id: true, teacherCode: true, fullName: true, mobile: true } },
         academicYear: { select: { id: true, name: true, isActive: true } },
@@ -76,6 +84,7 @@ export async function POST(request) {
         displayOrder: data.displayOrder,
         academicYearId: data.academicYearId,
         campusId: effectiveCampusId,
+        wingId: data.wingId ? Number(data.wingId) : null,
         sectionHeadId: data.sectionHeadId ? Number(data.sectionHeadId) : null,
         classInchargeId,
         status: data.status || 'ACTIVE',
@@ -84,6 +93,14 @@ export async function POST(request) {
         academicYear: true,
         sections: true,
         campus: { select: { id: true, name: true, code: true } },
+        wing: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            vp: { select: { id: true, teacherCode: true, fullName: true } },
+          },
+        },
         sectionHead: { select: { id: true, code: true, title: true, fullName: true } },
         classIncharge: { select: { id: true, teacherCode: true, fullName: true, mobile: true } },
       },

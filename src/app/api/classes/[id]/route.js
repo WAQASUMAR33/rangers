@@ -41,11 +41,20 @@ export async function PUT(request, { params }) {
         ...(body.description !== undefined ? { description: body.description } : {}),
         ...(body.maxCapacity ? { maxCapacity: Number(body.maxCapacity) } : {}),
         ...(body.displayOrder !== undefined ? { displayOrder: Number(body.displayOrder) } : {}),
+        ...(body.wingId !== undefined ? { wingId: body.wingId ? Number(body.wingId) : null } : {}),
         ...(body.sectionHeadId !== undefined ? { sectionHeadId: body.sectionHeadId ? Number(body.sectionHeadId) : null } : {}),
         ...(body.classInchargeId !== undefined ? { classInchargeId: body.classInchargeId ? Number(body.classInchargeId) : null } : {}),
         ...(body.status ? { status: body.status } : {}),
       },
       include: {
+        wing: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            vp: { select: { id: true, teacherCode: true, fullName: true } },
+          },
+        },
         sectionHead: { select: { id: true, code: true, title: true, fullName: true } },
         classIncharge: { select: { id: true, teacherCode: true, fullName: true, mobile: true } },
       },

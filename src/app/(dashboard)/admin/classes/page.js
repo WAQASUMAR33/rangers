@@ -36,6 +36,7 @@ const STATUS_OPTIONS = [
 export default function ClassesPage() {
   const [classes, setClasses] = useState([]);
   const [years, setYears] = useState([]);
+  const [wings, setWings] = useState([]);
   const [teachers, setTeachers] = useState([]);
   const [sectionHeads, setSectionHeads] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -45,6 +46,7 @@ export default function ClassesPage() {
   // Page filters
   const [search, setSearch] = useState('');
   const [filterYear, setFilterYear] = useState(null);
+  const [filterWing, setFilterWing] = useState(null);
   const [filterClass, setFilterClass] = useState(null);
   const [filterSectionHead, setFilterSectionHead] = useState(null);
   const [filterStatus, setFilterStatus] = useState(null);
@@ -56,6 +58,7 @@ export default function ClassesPage() {
     code: '',
     maxCapacity: 80,
     academicYearId: '',
+    wingId: '',
     sectionHeadId: '',
     classInchargeId: '',
     status: 'ACTIVE',
@@ -79,21 +82,24 @@ export default function ClassesPage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [cRes, yRes, tRes, shRes] = await Promise.all([
+      const [cRes, yRes, wRes, tRes, shRes] = await Promise.all([
         fetch('/api/classes', { credentials: 'include' }),
         fetch('/api/academic-years', { credentials: 'include' }),
+        fetch('/api/wings?status=ACTIVE', { credentials: 'include' }),
         // Fetch ONLY active staff in the TEACHER category (exclude drivers, clerks, ayas, etc.)
         fetch('/api/teachers?status=ACTIVE&staffCategoryCode=TEACHER', { credentials: 'include' }),
         fetch('/api/section-heads?status=ACTIVE', { credentials: 'include' }),
       ]);
-      const [cJson, yJson, tJson, shJson] = await Promise.all([
+      const [cJson, yJson, wJson, tJson, shJson] = await Promise.all([
         cRes.json(),
         yRes.json(),
+        wRes.json(),
         tRes.json(),
         shRes.json(),
       ]);
       setClasses(cJson.data || []);
       setYears(yJson.data || []);
+      setWings(wJson.data || []);
       setTeachers(tJson.data || []);
       setSectionHeads(shJson.data || []);
     } finally {
@@ -111,6 +117,7 @@ export default function ClassesPage() {
     const q = search.trim().toLowerCase();
     return classes.filter((cls) => {
       if (filterYear && String(cls.academicYearId) !== String(filterYear.id)) return false;
+      if (filterWing && String(cls.wingId || '') !== String(filterWing.id)) return false;
       if (filterClass && String(cls.id) !== String(filterClass.id)) return false;
       if (filterSectionHead && String(cls.sectionHeadId || '') !== String(filterSectionHead.id)) return false;
       if (filterStatus && cls.status !== filterStatus.value) return false;
@@ -118,6 +125,8 @@ export default function ClassesPage() {
         const haystacks = [
           cls.name,
           cls.code,
+          cls.wing?.name,
+          cls.wing?.vp?.fullName,
           cls.sectionHead?.fullName,
           cls.sectionHead?.title,
           cls.classIncharge?.fullName,
@@ -131,11 +140,12 @@ export default function ClassesPage() {
       }
       return true;
     });
-  }, [classes, search, filterYear, filterClass, filterSectionHead, filterStatus]);
+  }, [classes, search, filterYear, filterWing, filterClass, filterSectionHead, filterStatus]);
 
   const clearFilters = () => {
     setSearch('');
     setFilterYear(null);
+    setFilterWing(null);
     setFilterClass(null);
     setFilterSectionHead(null);
     setFilterStatus(null);
@@ -148,6 +158,7 @@ export default function ClassesPage() {
       code: '',
       maxCapacity: 80,
       academicYearId: activeYearId,
+      wingId: '',
       sectionHeadId: '',
       classInchargeId: '',
       status: 'ACTIVE',
@@ -162,6 +173,7 @@ export default function ClassesPage() {
       code: cls.code,
       maxCapacity: cls.maxCapacity,
       academicYearId: cls.academicYearId,
+      wingId: cls.wingId || '',
       sectionHeadId: cls.sectionHeadId || '',
       classInchargeId: cls.classInchargeId || '',
       status: cls.status,
@@ -295,6 +307,17 @@ export default function ClassesPage() {
 
             <Autocomplete
               size="small"
+              options={wings}
+              value={filterWing}
+              onChange={(_, val) => setFilterWing(val)}
+              getOptionLabel={(opt) => `${opt.name}${opt.vp ? ` (VP: ${opt.vp.fullName})` : ''}`}
+              isOptionEqualToValue={(opt, val) => opt.id === val.id}
+              sx={{ minWidth: 200 }}
+              renderInput={(params) => <TextField {...params} label="Wing" />}
+            />
+
+            <Autocomplete
+              size="small"
               options={classes}
               value={filterClass}
               onChange={(_, val) => setFilterClass(val)}
@@ -326,7 +349,7 @@ export default function ClassesPage() {
               renderInput={(params) => <TextField {...params} label="Status" />}
             />
 
-            {(search || filterYear || filterClass || filterSectionHead || filterStatus) && (
+            {(search || filterYear || filterWing || filterClass || filterSectionHead || filterStatus) && (
               <Button size="small" color="inherit" onClick={clearFilters}>
                 Clear Filters
               </Button>
@@ -396,23 +419,23 @@ export default function ClassesPage() {
                   <Stack spacing={0.6} sx={{ mb: 1.5 }}>
                     <Chip
                       size="small"
+                      variant={cls.wing ? 'filled' : 'outlined'}
+                      color={cls.wing ? 'info' : 'default'}
+                      label={
+                        cls.wing
+                          ? `Wing: ${cls.wing.name}${cls.wing.vp ? ` · VP: ${cls.wing.vp.fullName}` : ''}`
+                          : 'Wing: Unassigned'
+                      }
+                      sx={{ borderRadius: 0, fontWeight: 600, fontSize: '0.72rem', alignSelf: 'flex-start' }}
+                    />
+                    <Chip
+                      size="small"
                       variant={cls.sectionHead ? 'filled' : 'outlined'}
                       color={cls.sectionHead ? 'secondary' : 'default'}
                       label={
                         cls.sectionHead
                           ? `Section Head: ${cls.sectionHead.title} (${cls.sectionHead.fullName})`
                           : 'Section Head: Unassigned'
-                      }
-                      sx={{ borderRadius: 0, fontWeight: 600, fontSize: '0.72rem', alignSelf: 'flex-start' }}
-                    />
-                    <Chip
-                      size="small"
-                      variant={cls.classIncharge ? 'filled' : 'outlined'}
-                      color={cls.classIncharge ? 'primary' : 'default'}
-                      label={
-                        cls.classIncharge
-                          ? `Class Incharge: ${cls.classIncharge.fullName} (${cls.classIncharge.teacherCode})`
-                          : 'Class Incharge: Unassigned'
                       }
                       sx={{ borderRadius: 0, fontWeight: 600, fontSize: '0.72rem', alignSelf: 'flex-start' }}
                     />
@@ -446,7 +469,7 @@ export default function ClassesPage() {
                             Section {sec.name}
                           </Typography>
                           <Typography variant="caption" color="text.secondary">
-                            {sec._count?.students || 0}/{sec.capacity} · {sec.classTeacher?.fullName || 'No Class Teacher'}
+                            {sec._count?.students || 0}/{sec.capacity} · Class Incharge: {sec.classTeacher?.fullName || 'Unassigned'}
                           </Typography>
                         </Box>
                         <Stack direction="row" spacing={0.25}>
@@ -544,6 +567,21 @@ export default function ClassesPage() {
             getOptionLabel={(opt) => opt.name || ''}
             isOptionEqualToValue={(opt, val) => opt.id === val.id}
             renderInput={(params) => <TextField {...params} label="Academic Year" required fullWidth />}
+          />
+          <Autocomplete
+            options={wings}
+            value={wings.find((w) => String(w.id) === String(classForm.wingId)) || null}
+            onChange={(_, val) => setClassForm({ ...classForm, wingId: val ? val.id : '' })}
+            getOptionLabel={(opt) => `${opt.name} (${opt.code})${opt.vp ? ` — VP: ${opt.vp.fullName}` : ''}`}
+            isOptionEqualToValue={(opt, val) => opt.id === val.id}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                label="Wing (Led by VP)"
+                helperText="Assign this class to a Wing"
+                fullWidth
+              />
+            )}
           />
           <Autocomplete
             options={sectionHeads}
@@ -644,7 +682,7 @@ export default function ClassesPage() {
             renderInput={(params) => (
               <TextField
                 {...params}
-                label="Class Teacher (Teachers only · Optional)"
+                label="Class Incharge (Teachers only · Optional)"
                 helperText="Showing active Teachers only — type to filter by name or code"
                 fullWidth
               />

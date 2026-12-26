@@ -39,6 +39,21 @@ export const academicYearSchema = z.object({
   status: z.enum(['ACTIVE', 'ARCHIVED', 'UPCOMING']).optional(),
 });
 
+export const wingSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(2, 'Wing code is required')
+    .max(30)
+    .regex(/^[A-Za-z0-9_-]+$/, 'Code can only contain letters, numbers, underscores, and hyphens'),
+  name: z.string().trim().min(2, 'Wing name is required').max(120),
+  description: z.string().max(255).optional().nullable(),
+  vpId: z.coerce.number().int().positive().optional().or(z.literal('')).nullable(),
+  campusId: z.coerce.number().int().positive().optional().or(z.literal('')).nullable(),
+  status: z.enum(['ACTIVE', 'INACTIVE']).default('ACTIVE'),
+  classIds: z.array(z.coerce.number().int().positive()).optional().default([]),
+});
+
 export const classSchema = z.object({
   name: z.string().trim().min(1, 'Class name is required').max(80),
   code: z.string().trim().min(1, 'Class code is required').max(30),
@@ -46,6 +61,7 @@ export const classSchema = z.object({
   maxCapacity: z.coerce.number().int().min(1).max(1000).default(120),
   displayOrder: z.coerce.number().int().min(0).default(0),
   academicYearId: z.coerce.number().int().positive(),
+  wingId: z.coerce.number().int().positive().optional().or(z.literal('')).nullable(),
   sectionHeadId: z.coerce.number().int().positive().optional().or(z.literal('')).nullable(),
   classInchargeId: z.coerce.number().int().positive().optional().or(z.literal('')).nullable(),
   status: z.enum(['ACTIVE', 'INACTIVE']).optional(),

@@ -54,6 +54,7 @@ model Campus {
 
   headOffice      HeadOffice       @relation(fields: [headOfficeId], references: [id])
   users           User[]
+  wings           Wing[]
   classes         Class[]
   sectionHeads    SectionHead[]
   teachers        Teacher[]
@@ -245,6 +246,28 @@ model AcademicYear {
   @@map("academic_years")
 }
 
+model Wing {
+  id          Int       @id @default(autoincrement())
+  code        String    @unique @db.VarChar(30) // e.g. WING-JUNIOR, WING-MIDDLE, WING-SENIOR
+  name        String    @db.VarChar(120)        // e.g. Junior Wing, Senior Wing
+  description String?   @db.VarChar(255)
+  vpId        Int?
+  campusId    Int?
+  status      String    @default("ACTIVE") @db.VarChar(20)
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  vp          Teacher?  @relation("WingVP", fields: [vpId], references: [id], onDelete: SetNull)
+  campus      Campus?   @relation(fields: [campusId], references: [id], onDelete: SetNull)
+  classes     Class[]
+
+  @@index([vpId])
+  @@index([campusId])
+  @@index([status])
+  @@map("wings")
+}
+
 model SectionHead {
   id          Int       @id @default(autoincrement())
   code        String    @unique @db.VarChar(30) // e.g. SH-JUNIOR, SH-SENIOR, SH-COLLEGE
@@ -279,6 +302,7 @@ model Class {
   displayOrder   Int          @default(0)
   academicYearId  Int
   campusId        Int?
+  wingId          Int?
   sectionHeadId   Int?
   classInchargeId Int?
   status          String       @default("ACTIVE") @db.VarChar(20)
@@ -287,6 +311,7 @@ model Class {
 
   academicYear        AcademicYear        @relation(fields: [academicYearId], references: [id])
   campus              Campus?             @relation(fields: [campusId], references: [id], onDelete: SetNull)
+  wing                Wing?               @relation(fields: [wingId], references: [id], onDelete: SetNull)
   sectionHead         SectionHead?        @relation(fields: [sectionHeadId], references: [id], onDelete: SetNull)
   classIncharge       Teacher?            @relation("ClassIncharge", fields: [classInchargeId], references: [id], onDelete: SetNull)
   sections            Section[]
@@ -305,6 +330,7 @@ model Class {
   @@unique([classInchargeId, academicYearId])
   @@index([academicYearId])
   @@index([campusId])
+  @@index([wingId])
   @@index([sectionHeadId])
   @@index([classInchargeId])
   @@map("classes")
@@ -398,6 +424,7 @@ model Teacher {
   user               User                @relation(fields: [userId], references: [id])
   campus             Campus?             @relation(fields: [campusId], references: [id], onDelete: SetNull)
   staffCategory      StaffCategory?      @relation(fields: [staffCategoryId], references: [id], onDelete: SetNull)
+  vpOfWings          Wing[]              @relation("WingVP")
   sectionHeads       SectionHead[]
   inchargeOfClasses  Class[]             @relation("ClassIncharge")
   classTeacherOf     Section[]           @relation("SectionClassTeacher")

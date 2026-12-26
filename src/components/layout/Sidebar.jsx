@@ -45,6 +45,7 @@ import CorporateFareOutlinedIcon from '@mui/icons-material/CorporateFareOutlined
 import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined';
 import SupervisorAccountOutlinedIcon from '@mui/icons-material/SupervisorAccountOutlined';
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
+import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import SearchIcon from '@mui/icons-material/Search';
 import CloseIcon from '@mui/icons-material/Close';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -97,6 +98,7 @@ const PORTAL_MENUS = {
           icon: <SchoolOutlinedIcon fontSize="small" />,
           children: [
             { label: 'Academic Years', href: '/admin/academic-years', icon: <CalendarMonthOutlinedIcon fontSize="small" /> },
+            { label: 'Wings Management', href: '/admin/wings', icon: <AccountTreeOutlinedIcon fontSize="small" /> },
             { label: 'Section Heads', href: '/admin/section-heads', icon: <SupervisorAccountOutlinedIcon fontSize="small" /> },
             { label: 'Classes & Sections', href: '/admin/classes', icon: <ClassOutlinedIcon fontSize="small" /> },
             { label: 'Staff Categories', href: '/admin/staff-categories', icon: <BadgeOutlinedIcon fontSize="small" /> },
