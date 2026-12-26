@@ -219,7 +219,7 @@ export default function WingsManagementPage() {
             title="Total Wings"
             value={wings.length}
             icon={<AccountTreeOutlinedIcon />}
-            color="primary"
+            color="primary.main"
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
@@ -227,7 +227,7 @@ export default function WingsManagementPage() {
             title="Assigned VPs"
             value={assignedVpsCount}
             icon={<SupervisorAccountOutlinedIcon />}
-            color="secondary"
+            color="secondary.main"
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
@@ -235,7 +235,7 @@ export default function WingsManagementPage() {
             title="Classes in Wings"
             value={`${totalClassesAssigned} / ${classes.length}`}
             icon={<ClassOutlinedIcon />}
-            color="info"
+            color="info.main"
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
@@ -243,7 +243,7 @@ export default function WingsManagementPage() {
             title="Students Covered"
             value={totalStudentsCovered.toLocaleString()}
             icon={<PeopleOutlineIcon />}
-            color="success"
+            color="success.main"
           />
         </Grid>
       </Grid>

@@ -9,7 +9,13 @@ function resolveColor(theme, colorPath) {
   if (parts.length === 2 && theme.palette[parts[0]]?.[parts[1]]) {
     return theme.palette[parts[0]][parts[1]];
   }
-  return colorPath;
+  // Support bare palette keys like "primary", "success"
+  if (parts.length === 1 && theme.palette[parts[0]]?.main) {
+    return theme.palette[parts[0]].main;
+  }
+  // Only allow valid CSS color strings; fall back to primary otherwise
+  if (/^(#|rgb|hsl|color\()/i.test(colorPath)) return colorPath;
+  return theme.palette.primary.main;
 }
 
 export default function StatisticsCard({ title, value, subtitle, icon, color = 'primary.main' }) {
