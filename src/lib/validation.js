@@ -73,10 +73,23 @@ export const studentCategorySchema = z
     { message: 'Percentage discount cannot exceed 100%', path: ['discountValue'] }
   );
 
+export const staffCategorySchema = z.object({
+  name: z.string().trim().min(2, 'Staff category name is required').max(100),
+  code: z
+    .string()
+    .trim()
+    .min(2, 'Category code is required')
+    .max(30)
+    .regex(/^[A-Za-z0-9_-]+$/, 'Code can only contain letters, numbers, underscores, and hyphens'),
+  description: z.string().max(255).optional().nullable(),
+  status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
+});
+
 export const teacherSchema = z.object({
   fullName: z.string().trim().min(2, 'Full name is required').max(150),
   email: z.string().trim().email('Valid email is required'),
   mobile: z.string().trim().min(7, 'Mobile number is required').max(30),
+  staffCategoryId: z.coerce.number().int().positive().optional().or(z.literal('')).nullable(),
   cnic: z.string().trim().max(30).optional().nullable(),
   address: z.string().max(500).optional().nullable(),
   qualification: z.string().max(200).optional().nullable(),

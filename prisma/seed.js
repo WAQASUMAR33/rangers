@@ -345,6 +345,24 @@ async function main() {
     });
   }
 
+  // 7b. Staff Categories
+  const staffCatDefs = [
+    { name: 'Teacher', code: 'TEACHER', description: 'Classroom & subject teaching faculty', status: 'ACTIVE' },
+    { name: 'Staff Head', code: 'STAFF_HEAD', description: 'Wing / department staff head and coordinator', status: 'ACTIVE' },
+    { name: 'Accountant', code: 'ACCOUNTANT', description: 'Finance, fee vouchers, and payroll staff', status: 'ACTIVE' },
+    { name: 'Clerk', code: 'CLERK', description: 'Administrative and office clerical staff', status: 'ACTIVE' },
+    { name: 'Principal', code: 'PRINCIPAL', description: 'Campus principal / academic leadership', status: 'ACTIVE' },
+    { name: 'Office Staff', code: 'OFFICE_STAFF', description: 'General administrative and support staff', status: 'ACTIVE' },
+  ];
+  const staffCategories = {};
+  for (const sc of staffCatDefs) {
+    staffCategories[sc.code] = await prisma.staffCategory.upsert({
+      where: { code: sc.code },
+      update: { name: sc.name, description: sc.description },
+      create: sc,
+    });
+  }
+
   // 8. Teachers
   const teacherHash = await bcrypt.hash(teacherPassword, rounds);
   const teacherDefs = [

@@ -14,12 +14,14 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const search = searchParams.get('search') || '';
     const status = searchParams.get('status') || '';
+    const staffCategoryId = searchParams.get('staffCategoryId') || '';
 
     const teachers = await prisma.teacher.findMany({
       where: {
         deletedAt: null,
         ...scope.whereCampus,
         ...(status ? { status } : {}),
+        ...(staffCategoryId ? { staffCategoryId: Number(staffCategoryId) } : {}),
         ...(search
           ? {
               OR: [
@@ -33,6 +35,7 @@ export async function GET(request) {
       },
       include: {
         campus: { select: { id: true, name: true, code: true } },
+        staffCategory: { select: { id: true, name: true, code: true } },
         user: { select: { id: true, email: true, isActive: true, lastLoginAt: true } },
         assignments: {
           include: {
@@ -88,6 +91,7 @@ export async function POST(request) {
           teacherCode,
           userId: u.id,
           campusId: effectiveCampusId,
+          staffCategoryId: data.staffCategoryId ? Number(data.staffCategoryId) : null,
           fullName: data.fullName,
           email: data.email.toLowerCase(),
           mobile: data.mobile,
@@ -97,7 +101,10 @@ export async function POST(request) {
           joiningDate: data.joiningDate ? new Date(data.joiningDate) : new Date(),
           status: data.status || 'ACTIVE',
         },
-        include: { user: { select: { id: true, email: true, isActive: true } } },
+        include: {
+          user: { select: { id: true, email: true, isActive: true } },
+          staffCategory: { select: { id: true, name: true, code: true } },
+        },
       });
     });
 

@@ -27,6 +27,8 @@ import { FormDialog, ConfirmationDialog } from '@/components/dialogs/FormDialog'
 export default function TeachersPage() {
   const [teachers, setTeachers] = useState([]);
   const [classes, setClasses] = useState([]);
+  const [staffCategories, setStaffCategories] = useState([]);
+  const [categoryFilter, setCategoryFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [openModal, setOpenModal] = useState(false);
@@ -40,6 +42,7 @@ export default function TeachersPage() {
     fullName: '',
     email: '',
     mobile: '',
+    staffCategoryId: '',
     cnic: '',
     qualification: '',
     address: '',
@@ -50,15 +53,20 @@ export default function TeachersPage() {
 
   const loadData = useCallback(async () => {
     setLoading(true);
-    const [tRes, cRes] = await Promise.all([
-      fetch(`/api/teachers?search=${encodeURIComponent(search)}`, { credentials: 'include' }),
+    const params = new URLSearchParams();
+    if (search) params.set('search', search);
+    if (categoryFilter) params.set('staffCategoryId', categoryFilter);
+    const [tRes, cRes, scRes] = await Promise.all([
+      fetch(`/api/teachers?${params.toString()}`, { credentials: 'include' }),
       fetch('/api/classes', { credentials: 'include' }),
+      fetch('/api/staff-categories?status=ACTIVE', { credentials: 'include' }),
     ]);
-    const [tJson, cJson] = await Promise.all([tRes.json(), cRes.json()]);
+    const [tJson, cJson, scJson] = await Promise.all([tRes.json(), cRes.json(), scRes.json()]);
     setTeachers(tJson.data || []);
     setClasses(cJson.data || []);
+    setStaffCategories(scJson.data || []);
     setLoading(false);
-  }, [search]);
+  }, [search, categoryFilter]);
 
   useEffect(() => {
     loadData();
@@ -66,7 +74,18 @@ export default function TeachersPage() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({ fullName: '', email: '', mobile: '', cnic: '', qualification: '', address: '', password: '', status: 'ACTIVE' });
+    const defaultCat = staffCategories.find((c) => c.code === 'TEACHER') || staffCategories[0];
+    setForm({
+      fullName: '',
+      email: '',
+      mobile: '',
+      staffCategoryId: defaultCat ? String(defaultCat.id) : '',
+      cnic: '',
+      qualification: '',
+      address: '',
+      password: '',
+      status: 'ACTIVE',
+    });
     setOpenModal(true);
   };
 
@@ -76,6 +95,7 @@ export default function TeachersPage() {
       fullName: row.fullName,
       email: row.email,
       mobile: row.mobile,
+      staffCategoryId: row.staffCategoryId ? String(row.staffCategoryId) : '',
       cnic: row.cnic || '',
       qualification: row.qualification || '',
       address: row.address || '',
@@ -153,6 +173,17 @@ export default function TeachersPage() {
   const columns = [
     { field: 'teacherCode', headerName: 'Code', width: 110 },
     { field: 'fullName', headerName: 'Full Name', flex: 1, minWidth: 155 },
+    {
+      field: 'staffCategory',
+      headerName: 'Staff Category',
+      width: 145,
+      renderCell: (params) =>
+        params.row.staffCategory ? (
+          <Chip label={params.row.staffCategory.name} size="small" color="primary" variant="outlined" />
+        ) : (
+          <Chip label="Unassigned" size="small" variant="outlined" />
+        ),
+    },
     { field: 'email', headerName: 'Email', flex: 1, minWidth: 185 },
     { field: 'mobile', headerName: 'Mobile', width: 135 },
     { field: 'qualification', headerName: 'Qualification', flex: 0.9, minWidth: 140 },
@@ -210,17 +241,55 @@ export default function TeachersPage() {
         }
       />
 
-      <DataTable rows={teachers} columns={columns} loading={loading} searchValue={search} onSearchChange={setSearch} searchPlaceholder="Search teacher by name, email, code..." />
+      <DataTable
+        rows={teachers}
+        columns={columns}
+        loading={loading}
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search staff by name, email, code..."
+        filters={
+          <TextField
+            select
+            size="small"
+            label="Staff Category"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            sx={{ minWidth: 190 }}
+          >
+            <MenuItem value="">All Categories</MenuItem>
+            {staffCategories.map((cat) => (
+              <MenuItem key={cat.id} value={String(cat.id)}>
+                {cat.name}
+              </MenuItem>
+            ))}
+          </TextField>
+        }
+      />
 
       <FormDialog
         open={openModal}
         onClose={() => setOpenModal(false)}
-        title={editing ? 'Edit Teacher Profile' : 'Register New Teacher'}
+        title={editing ? 'Edit Staff / Teacher Profile' : 'Register New Staff / Teacher'}
         onSubmit={handleSave}
-        submitLabel={editing ? 'Update Teacher' : 'Create Teacher'}
+        submitLabel={editing ? 'Update Profile' : 'Create Profile'}
         loading={saving}
       >
         <Stack spacing={2} sx={{ pt: 1 }}>
+          <TextField
+            select
+            label="Staff Category"
+            value={form.staffCategoryId}
+            onChange={(e) => setForm({ ...form, staffCategoryId: e.target.value })}
+            fullWidth
+          >
+            <MenuItem value="">Select Staff Category</MenuItem>
+            {staffCategories.map((cat) => (
+              <MenuItem key={cat.id} value={String(cat.id)}>
+                {cat.name} ({cat.code})
+              </MenuItem>
+            ))}
+          </TextField>
           <TextField label="Full Name" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required fullWidth />
           {!editing && (
             <TextField label="Email Address" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required fullWidth />

@@ -12,6 +12,7 @@ export async function GET(request, { params }) {
       where: { id: Number(id) },
       include: {
         user: { select: { id: true, email: true, isActive: true, lastLoginAt: true } },
+        staffCategory: { select: { id: true, name: true, code: true } },
         assignments: { include: { class: true, section: true, subject: true, academicYear: true } },
         classTeacherOf: { include: { class: true } },
       },
@@ -51,10 +52,16 @@ export async function PUT(request, { params }) {
         data: {
           ...(body.fullName ? { fullName: body.fullName } : {}),
           ...(body.mobile ? { mobile: body.mobile } : {}),
+          ...(body.staffCategoryId !== undefined
+            ? { staffCategoryId: body.staffCategoryId ? Number(body.staffCategoryId) : null }
+            : {}),
           ...(body.cnic !== undefined ? { cnic: body.cnic } : {}),
           ...(body.address !== undefined ? { address: body.address } : {}),
           ...(body.qualification !== undefined ? { qualification: body.qualification } : {}),
           ...(body.status ? { status: body.status } : {}),
+        },
+        include: {
+          staffCategory: { select: { id: true, name: true, code: true } },
         },
       });
     });
