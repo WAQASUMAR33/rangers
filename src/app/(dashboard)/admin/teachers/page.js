@@ -8,7 +8,7 @@ import {
   Tooltip,
   Stack,
   TextField,
-  MenuItem,
+  Autocomplete,
   Chip,
   Alert,
   Snackbar,
@@ -24,11 +24,18 @@ import DataTable from '@/components/tables/DataTable';
 import StatusChip from '@/components/common/StatusChip';
 import { FormDialog, ConfirmationDialog } from '@/components/dialogs/FormDialog';
 
+const STATUS_OPTIONS = [
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'INACTIVE', label: 'Inactive' },
+];
+
 export default function TeachersPage() {
   const [teachers, setTeachers] = useState([]);
   const [classes, setClasses] = useState([]);
   const [staffCategories, setStaffCategories] = useState([]);
-  const [categoryFilter, setCategoryFilter] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState(null);
+  const [designationFilter, setDesignationFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [openModal, setOpenModal] = useState(false);
@@ -51,26 +58,44 @@ export default function TeachersPage() {
   });
   const [assignForm, setAssignForm] = useState({ classId: '', sectionId: '', subjectId: '', isClassTeacher: false });
 
+  // Load metadata once
+  useEffect(() => {
+    Promise.all([
+      fetch('/api/classes', { credentials: 'include' }).then((r) => r.json()),
+      fetch('/api/staff-categories?status=ACTIVE', { credentials: 'include' }).then((r) => r.json()),
+    ]).then(([cJson, scJson]) => {
+      setClasses(cJson.data || []);
+      setStaffCategories(scJson.data || []);
+    });
+  }, []);
+
   const loadData = useCallback(async () => {
     setLoading(true);
-    const params = new URLSearchParams();
-    if (search) params.set('search', search);
-    if (categoryFilter) params.set('staffCategoryId', categoryFilter);
-    const [tRes, cRes, scRes] = await Promise.all([
-      fetch(`/api/teachers?${params.toString()}`, { credentials: 'include' }),
-      fetch('/api/classes', { credentials: 'include' }),
-      fetch('/api/staff-categories?status=ACTIVE', { credentials: 'include' }),
-    ]);
-    const [tJson, cJson, scJson] = await Promise.all([tRes.json(), cRes.json(), scRes.json()]);
-    setTeachers(tJson.data || []);
-    setClasses(cJson.data || []);
-    setStaffCategories(scJson.data || []);
-    setLoading(false);
-  }, [search, categoryFilter]);
+    try {
+      const params = new URLSearchParams();
+      if (search.trim()) params.set('search', search.trim());
+      if (selectedCategory?.id) params.set('staffCategoryId', String(selectedCategory.id));
+      if (designationFilter.trim()) params.set('designation', designationFilter.trim());
+      if (statusFilter?.value) params.set('status', statusFilter.value);
+
+      const tRes = await fetch(`/api/teachers?${params.toString()}`, { credentials: 'include' });
+      const tJson = await tRes.json();
+      setTeachers(tJson.data || []);
+    } finally {
+      setLoading(false);
+    }
+  }, [search, selectedCategory, designationFilter, statusFilter]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const clearFilters = () => {
+    setSearch('');
+    setSelectedCategory(null);
+    setDesignationFilter('');
+    setStatusFilter(null);
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -119,7 +144,7 @@ export default function TeachersPage() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.message);
       setOpenModal(false);
-      setToast({ open: true, message: editing ? 'Teacher updated' : 'Teacher account created', severity: 'success' });
+      setToast({ open: true, message: editing ? 'Staff profile updated' : 'Staff account created', severity: 'success' });
       loadData();
     } catch (err) {
       setToast({ open: true, message: err.message, severity: 'error' });
@@ -136,7 +161,7 @@ export default function TeachersPage() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.message);
       setDeleteTarget(null);
-      setToast({ open: true, message: 'Teacher archived', severity: 'success' });
+      setToast({ open: true, message: 'Staff member archived', severity: 'success' });
       loadData();
     } catch (err) {
       setToast({ open: true, message: err.message, severity: 'error' });
@@ -159,7 +184,7 @@ export default function TeachersPage() {
       if (!res.ok) throw new Error(json.message);
       setAssignTarget(null);
       setAssignForm({ classId: '', sectionId: '', subjectId: '', isClassTeacher: false });
-      setToast({ open: true, message: 'Class & subject assigned to teacher', severity: 'success' });
+      setToast({ open: true, message: 'Class & subject assigned to staff member', severity: 'success' });
       loadData();
     } catch (err) {
       setToast({ open: true, message: err.message, severity: 'error' });
@@ -172,11 +197,12 @@ export default function TeachersPage() {
 
   const columns = [
     { field: 'teacherCode', headerName: 'Code', width: 110 },
-    { field: 'fullName', headerName: 'Full Name', flex: 1, minWidth: 155 },
+    { field: 'fullName', headerName: 'Full Name', flex: 1, minWidth: 165 },
     {
       field: 'staffCategory',
-      headerName: 'Staff Category',
-      width: 145,
+      headerName: 'Staff Category / Designation',
+      width: 175,
+      valueGetter: (_, row) => row.staffCategory?.name || 'Unassigned',
       renderCell: (params) =>
         params.row.staffCategory ? (
           <Chip label={params.row.staffCategory.name} size="small" color="primary" variant="outlined" />
@@ -184,14 +210,14 @@ export default function TeachersPage() {
           <Chip label="Unassigned" size="small" variant="outlined" />
         ),
     },
-    { field: 'email', headerName: 'Email', flex: 1, minWidth: 185 },
-    { field: 'mobile', headerName: 'Mobile', width: 135 },
-    { field: 'qualification', headerName: 'Qualification', flex: 0.9, minWidth: 140 },
+    { field: 'email', headerName: 'Email', flex: 1, minWidth: 195 },
+    { field: 'mobile', headerName: 'Mobile', width: 130 },
+    { field: 'qualification', headerName: 'Qualification', flex: 0.9, minWidth: 145 },
     {
       field: 'assignments',
       headerName: 'Assigned Classes',
-      flex: 1.2,
-      minWidth: 200,
+      flex: 1.1,
+      minWidth: 190,
       renderCell: (params) => (
         <Stack direction="row" spacing={0.5} flexWrap="wrap" sx={{ py: 0.5 }}>
           {(params.row.assignments || []).slice(0, 2).map((a) => (
@@ -204,7 +230,7 @@ export default function TeachersPage() {
     {
       field: 'actions',
       headerName: 'Actions',
-      width: 145,
+      width: 135,
       sortable: false,
       renderCell: (params) => (
         <Stack direction="row" spacing={0.25}>
@@ -213,12 +239,12 @@ export default function TeachersPage() {
               <AssignmentIndIcon fontSize="small" />
             </IconButton>
           </Tooltip>
-          <Tooltip title="Edit Teacher">
+          <Tooltip title="Edit Staff">
             <IconButton size="small" color="primary" onClick={() => openEdit(params.row)}>
               <EditOutlinedIcon fontSize="small" />
             </IconButton>
           </Tooltip>
-          <Tooltip title="Archive Teacher">
+          <Tooltip title="Archive Staff">
             <IconButton size="small" color="error" onClick={() => setDeleteTarget(params.row)}>
               <DeleteOutlineIcon fontSize="small" />
             </IconButton>
@@ -228,15 +254,17 @@ export default function TeachersPage() {
     },
   ];
 
+  const hasActiveFilters = Boolean(search || selectedCategory || designationFilter || statusFilter);
+
   return (
     <Box>
       <PageHeader
-        title="Teacher Management"
-        subtitle="Create, edit, archive faculty profiles, and manage class/subject assignments"
-        breadcrumbs={[{ label: 'Admin', href: '/admin/dashboard' }, { label: 'Teachers' }]}
+        title="Teachers & Staff Management"
+        subtitle="Create, edit, filter, and archive teaching & administrative staff profiles"
+        breadcrumbs={[{ label: 'Admin', href: '/admin/dashboard' }, { label: 'Teachers & Staff' }]}
         action={
           <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
-            Add Teacher
+            Add Staff
           </Button>
         }
       />
@@ -247,26 +275,50 @@ export default function TeachersPage() {
         loading={loading}
         searchValue={search}
         onSearchChange={setSearch}
-        searchPlaceholder="Search staff by name, email, code..."
-        filters={
-          <TextField
-            select
-            size="small"
-            label="Staff Category"
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            sx={{ minWidth: 190 }}
-          >
-            <MenuItem value="">All Categories</MenuItem>
-            {staffCategories.map((cat) => (
-              <MenuItem key={cat.id} value={String(cat.id)}>
-                {cat.name}
-              </MenuItem>
-            ))}
-          </TextField>
+        searchPlaceholder="Search staff by name, email, code, mobile..."
+        filterSlot={
+          <>
+            <Autocomplete
+              size="small"
+              options={staffCategories}
+              value={selectedCategory}
+              onChange={(_, val) => setSelectedCategory(val)}
+              getOptionLabel={(opt) => `${opt.name} (${opt.code})`}
+              isOptionEqualToValue={(opt, val) => opt.id === val.id}
+              sx={{ minWidth: 220 }}
+              renderInput={(params) => <TextField {...params} label="Staff Category" placeholder="Type to filter..." />}
+            />
+
+            <TextField
+              size="small"
+              label="Designation / Qualification"
+              placeholder="e.g. Teacher, Clerk, MSc..."
+              value={designationFilter}
+              onChange={(e) => setDesignationFilter(e.target.value)}
+              sx={{ minWidth: 210 }}
+            />
+
+            <Autocomplete
+              size="small"
+              options={STATUS_OPTIONS}
+              value={statusFilter}
+              onChange={(_, val) => setStatusFilter(val)}
+              getOptionLabel={(opt) => opt.label}
+              isOptionEqualToValue={(opt, val) => opt.value === val.value}
+              sx={{ minWidth: 140 }}
+              renderInput={(params) => <TextField {...params} label="Status" />}
+            />
+
+            {hasActiveFilters && (
+              <Button size="small" color="inherit" onClick={clearFilters}>
+                Clear
+              </Button>
+            )}
+          </>
         }
       />
 
+      {/* Create / Edit Staff Modal */}
       <FormDialog
         open={openModal}
         onClose={() => setOpenModal(false)}
@@ -276,20 +328,16 @@ export default function TeachersPage() {
         loading={saving}
       >
         <Stack spacing={2} sx={{ pt: 1 }}>
-          <TextField
-            select
-            label="Staff Category"
-            value={form.staffCategoryId}
-            onChange={(e) => setForm({ ...form, staffCategoryId: e.target.value })}
-            fullWidth
-          >
-            <MenuItem value="">Select Staff Category</MenuItem>
-            {staffCategories.map((cat) => (
-              <MenuItem key={cat.id} value={String(cat.id)}>
-                {cat.name} ({cat.code})
-              </MenuItem>
-            ))}
-          </TextField>
+          <Autocomplete
+            options={staffCategories}
+            value={staffCategories.find((cat) => String(cat.id) === String(form.staffCategoryId)) || null}
+            onChange={(_, val) => setForm({ ...form, staffCategoryId: val ? String(val.id) : '' })}
+            getOptionLabel={(opt) => `${opt.name} (${opt.code})`}
+            isOptionEqualToValue={(opt, val) => opt.id === val.id}
+            renderInput={(params) => (
+              <TextField {...params} label="Staff Category" placeholder="Type to search category..." fullWidth />
+            )}
+          />
           <TextField label="Full Name" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required fullWidth />
           {!editing && (
             <TextField label="Email Address" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required fullWidth />
@@ -299,16 +347,30 @@ export default function TeachersPage() {
           <TextField label="Qualification" value={form.qualification} onChange={(e) => setForm({ ...form, qualification: e.target.value })} fullWidth />
           <TextField label="Address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} fullWidth />
           {!editing ? (
-            <TextField label="Initial Login Password" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} helperText="Minimum 8 characters" required fullWidth />
+            <TextField
+              label="Initial Login Password"
+              type="password"
+              value={form.password}
+              onChange={(e) => setForm({ ...form, password: e.target.value })}
+              helperText="Minimum 8 characters"
+              required
+              fullWidth
+            />
           ) : (
-            <TextField select label="Status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} fullWidth>
-              <MenuItem value="ACTIVE">Active</MenuItem>
-              <MenuItem value="INACTIVE">Inactive</MenuItem>
-            </TextField>
+            <Autocomplete
+              options={STATUS_OPTIONS}
+              value={STATUS_OPTIONS.find((s) => s.value === form.status) || STATUS_OPTIONS[0]}
+              onChange={(_, val) => setForm({ ...form, status: val ? val.value : 'ACTIVE' })}
+              getOptionLabel={(opt) => opt.label}
+              isOptionEqualToValue={(opt, val) => opt.value === val.value}
+              disableClearable
+              renderInput={(params) => <TextField {...params} label="Status" fullWidth />}
+            />
           )}
         </Stack>
       </FormDialog>
 
+      {/* Assign Class / Subject Modal */}
       <FormDialog
         open={Boolean(assignTarget)}
         onClose={() => setAssignTarget(null)}
@@ -318,16 +380,32 @@ export default function TeachersPage() {
         loading={saving}
       >
         <Stack spacing={2} sx={{ pt: 1 }}>
-          <TextField select label="Class" value={assignForm.classId} onChange={(e) => setAssignForm({ ...assignForm, classId: e.target.value, sectionId: '', subjectId: '' })} required fullWidth>
-            {classes.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
-          </TextField>
-          <TextField select label="Section" value={assignForm.sectionId} onChange={(e) => setAssignForm({ ...assignForm, sectionId: e.target.value })} required fullWidth disabled={!selectedClass}>
-            {(selectedClass?.sections || []).map((s) => <MenuItem key={s.id} value={s.id}>Section {s.name}</MenuItem>)}
-          </TextField>
-          <TextField select label="Subject" value={assignForm.subjectId} onChange={(e) => setAssignForm({ ...assignForm, subjectId: e.target.value })} fullWidth disabled={!selectedClass}>
-            <MenuItem value="">All / Class Teacher Only</MenuItem>
-            {(selectedClass?.subjects || []).map((sub) => <MenuItem key={sub.id} value={sub.id}>{sub.name}</MenuItem>)}
-          </TextField>
+          <Autocomplete
+            options={classes}
+            value={classes.find((c) => String(c.id) === String(assignForm.classId)) || null}
+            onChange={(_, val) => setAssignForm({ ...assignForm, classId: val ? val.id : '', sectionId: '', subjectId: '' })}
+            getOptionLabel={(opt) => `${opt.name} (${opt.code})`}
+            isOptionEqualToValue={(opt, val) => opt.id === val.id}
+            renderInput={(params) => <TextField {...params} label="Class" required fullWidth />}
+          />
+          <Autocomplete
+            options={selectedClass?.sections || []}
+            value={(selectedClass?.sections || []).find((s) => String(s.id) === String(assignForm.sectionId)) || null}
+            onChange={(_, val) => setAssignForm({ ...assignForm, sectionId: val ? val.id : '' })}
+            getOptionLabel={(opt) => `Section ${opt.name}`}
+            isOptionEqualToValue={(opt, val) => opt.id === val.id}
+            disabled={!selectedClass}
+            renderInput={(params) => <TextField {...params} label="Section" required fullWidth />}
+          />
+          <Autocomplete
+            options={selectedClass?.subjects || []}
+            value={(selectedClass?.subjects || []).find((sub) => String(sub.id) === String(assignForm.subjectId)) || null}
+            onChange={(_, val) => setAssignForm({ ...assignForm, subjectId: val ? val.id : '' })}
+            getOptionLabel={(opt) => opt.name}
+            isOptionEqualToValue={(opt, val) => opt.id === val.id}
+            disabled={!selectedClass}
+            renderInput={(params) => <TextField {...params} label="Subject (Optional)" fullWidth />}
+          />
           <FormControlLabel
             control={<Checkbox checked={assignForm.isClassTeacher} onChange={(e) => setAssignForm({ ...assignForm, isClassTeacher: e.target.checked })} />}
             label="Designate as Class Teacher for this Section"
@@ -339,8 +417,8 @@ export default function TeachersPage() {
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
-        title="Archive Teacher"
-        message={`Archive teacher "${deleteTarget?.fullName}" and deactivate their portal account? Historical records remain preserved.`}
+        title="Archive Staff Member"
+        message={`Archive "${deleteTarget?.fullName}" and deactivate their portal account? Historical records remain preserved.`}
         confirmLabel="Archive"
         loading={saving}
       />

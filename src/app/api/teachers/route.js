@@ -16,9 +16,31 @@ export async function GET(request) {
     const status = searchParams.get('status') || '';
     const staffCategoryId = searchParams.get('staffCategoryId') || '';
     const staffCategoryCode = searchParams.get('staffCategoryCode') || '';
+    const designation = (searchParams.get('designation') || '').trim();
     const categoryCodes = staffCategoryCode
       ? staffCategoryCode.split(',').map((c) => c.trim().toUpperCase()).filter(Boolean)
       : [];
+
+    const andConditions = [];
+    if (search) {
+      andConditions.push({
+        OR: [
+          { fullName: { contains: search } },
+          { email: { contains: search } },
+          { teacherCode: { contains: search } },
+          { mobile: { contains: search } },
+        ],
+      });
+    }
+    if (designation) {
+      andConditions.push({
+        OR: [
+          { staffCategory: { name: { contains: designation } } },
+          { staffCategory: { code: { contains: designation } } },
+          { qualification: { contains: designation } },
+        ],
+      });
+    }
 
     const teachers = await prisma.teacher.findMany({
       where: {
@@ -27,16 +49,7 @@ export async function GET(request) {
         ...(status ? { status } : {}),
         ...(staffCategoryId ? { staffCategoryId: Number(staffCategoryId) } : {}),
         ...(categoryCodes.length > 0 ? { staffCategory: { code: { in: categoryCodes } } } : {}),
-        ...(search
-          ? {
-              OR: [
-                { fullName: { contains: search } },
-                { email: { contains: search } },
-                { teacherCode: { contains: search } },
-                { mobile: { contains: search } },
-              ],
-            }
-          : {}),
+        ...(andConditions.length > 0 ? { AND: andConditions } : {}),
       },
       include: {
         campus: { select: { id: true, name: true, code: true } },
