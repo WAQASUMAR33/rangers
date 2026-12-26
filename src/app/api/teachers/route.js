@@ -15,6 +15,10 @@ export async function GET(request) {
     const search = searchParams.get('search') || '';
     const status = searchParams.get('status') || '';
     const staffCategoryId = searchParams.get('staffCategoryId') || '';
+    const staffCategoryCode = searchParams.get('staffCategoryCode') || '';
+    const categoryCodes = staffCategoryCode
+      ? staffCategoryCode.split(',').map((c) => c.trim().toUpperCase()).filter(Boolean)
+      : [];
 
     const teachers = await prisma.teacher.findMany({
       where: {
@@ -22,6 +26,7 @@ export async function GET(request) {
         ...scope.whereCampus,
         ...(status ? { status } : {}),
         ...(staffCategoryId ? { staffCategoryId: Number(staffCategoryId) } : {}),
+        ...(categoryCodes.length > 0 ? { staffCategory: { code: { in: categoryCodes } } } : {}),
         ...(search
           ? {
               OR: [
